@@ -39,6 +39,7 @@ Movement is the main approximation. The log gives a position about once a second
 | `docs/results` | Tuning write-ups produced with the replay (Sage, Samurai, White Mage, Dancer, Astrologian, Red Mage). |
 | `tools/GameDump` | Action and status rows from the local game data (Lumina), tooltips evaluated for a job and level: the job models' potencies, cast times and recasts. |
 | `docs/jobs` | How completely `RuleSim.Actions` resolves each job. |
+| `docs/roadmap.md` | The staged plan for action resolution and party HP: what's done and what's next. |
 
 ## Requirements
 

@@ -354,12 +354,18 @@ public static class Rules
 
         // AST
         [16552] = [TargetStatus(1878, 20f), Status(3893, 30f)],  // Divination on the party around + Divining
-        [3606]  = [Status(841, 15f)],                      // Lightspeed
+        [3606]  = [Status(841, 15f, 65511)],               // Lightspeed; the param is its -2.5s of cast time
         [16559] = [Status(3895, 30f), Status(1892, 20f)],   // Neutral Sect → Suntouched (enables Sun Sign) + Neutral Sect (Helios barriers)
         [37031] = [TargetStatus(3896, 15f)],   // Sun Sign
-        [37030] = [IfCasterHas(1892, TargetStatus(1921, 30f))], [3601] = [IfCasterHas(1892, TargetStatus(1921, 30f))],   // Helios Conjunction / Aspected Helios → barrier under Neutral Sect
+        // Helios Conjunction / Aspected Helios → barrier under Neutral Sect, and Horoscope → Horoscope Helios
+        [37030] = [IfCasterHas(1892, TargetStatus(1921, 30f)), TargetUpgrade(1890, 1891, 30f)],
+        [3601]  = [IfCasterHas(1892, TargetStatus(1921, 30f)), TargetUpgrade(1890, 1891, 30f)],
+        [3600]  = [TargetUpgrade(1890, 1891, 30f)],   // Helios, by its tooltip; UNVERIFIED, no trace has it over a plain Horoscope
+        [16557] = [TargetStatus(1890, 10f)],          // Horoscope on the party around (enables its second press)
+        [16558] = [TargetRemove(1890, 1891)],         // Horoscope again
         [3613]  = [TargetStatus(849, 10f)],    // Collective Unconscious
         [25874] = [TargetStatus(2718, 15f)],   // Macrocosmos on the party around (enables Microcosmos)
+        [25875] = [TargetRemove(2718)],        // Microcosmos ends it on the others too
         [3594]  = [Random(0.15f, Status(815, 15f))],   // Benefic → Enhanced Benefic II (15%)
         [7439]  = [Status(1224, 10f)],   // Earthly Star → Earthly Dominance (enables Stellar Detonation, first 10s)
 
@@ -568,6 +574,7 @@ public static class Rules
     private static IEffect PartyStatus(ushort status, float duration, float range, float shieldScale = 1f) => new PartyStatusEffect(status, duration, range, shieldScale);
     private static IEffect OthersStatus(ushort status, float duration, int stacks = 0) => new OthersStatusEffect(status, duration, stacks);
     private static IEffect TargetRemove(params ushort[] statuses) => new TargetRemoveEffect(statuses);
+    private static IEffect TargetUpgrade(ushort from, ushort to, float duration) => new TargetUpgradeEffect(from, to, duration);
     private static IEffect Extend(ushort status, float seconds, float cap, bool grantIfMissing = false) => new ExtendEffect(status, seconds, cap, grantIfMissing);
     private static IEffect Form(ushort status) => new IfCasterLackedEffect(110, [Status(status, 30f)]);
     private static IEffect IfCasterHad(ushort status, params IEffect[] inner) => new IfCasterHadEffect(status, inner);

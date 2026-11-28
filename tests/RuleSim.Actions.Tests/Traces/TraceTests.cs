@@ -51,6 +51,7 @@ public class TraceTests
         (Job.Dancer, 15998, 1821, "a Standard Finish resolving in the same server moment"),
         (Job.Dancer, 15998, 3867, "a Standard Finish resolving in the same server moment"),
         (Job.Sage, 24311, 2643, "Panhaimatinon reaches only some of the party in the traces; the rule isn't clear"),
+        (Job.Astrologian, 25875, 2718, "the server ends Macrocosmos on everyone a moment after Microcosmos, past the action's own lines"),
     ];
 
     private static bool IsAccepted(TraceBundle b, ushort status)

@@ -2,6 +2,15 @@
 
 Notable changes to RuleSim. It has no versions; entries are by date.
 
+## 2026-11-28
+
+### Fixed
+
+- **Astrologian follow-ups in RuleSim.Actions:**
+  - **Horoscope** (16557) puts Horoscope (1890) on the party around, a Helios turns each holder's into Horoscope Helios (1891), and the second press (16558) ends both on everyone. It had no rules, so the button never changed to its second press.
+  - **Microcosmos** ends Macrocosmos on the whole party, not only on the Astrologian.
+  - **Lightspeed** is granted with the param the server sends (65511, its 2.5s off cast times) instead of 0.
+
 ## 2026-11-03
 
 ### Added

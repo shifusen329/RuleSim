@@ -75,6 +75,22 @@ internal sealed class TargetRemoveEffect(ushort[] statuses) : IEffect
     }
 }
 
+// Turns `from` into `to` on each friendly recipient holding it (Horoscope under a Helios).
+internal sealed class TargetUpgradeEffect(ushort from, ushort to, float duration) : IEffect
+{
+    public IEnumerable<(ushort StatusId, float Duration)> Grants => [(to, duration)];
+
+    public void Apply(ResolveContext ctx)
+    {
+        foreach (var member in Targets.Friendly(ctx))
+        {
+            if (!ctx.Has(member, from)) continue;
+            ctx.Remove(member, from);
+            ctx.Grant(member, to, 0, duration);
+        }
+    }
+}
+
 // Adds `seconds` to a status the caster holds, up to `cap` (Surging Tempest); grantIfMissing
 // starts it at `seconds` when the caster has none.
 internal sealed class ExtendEffect(ushort status, float seconds, float cap, bool grantIfMissing) : IEffect

@@ -177,3 +177,30 @@ Potency per minute, guard against off:
 
 The first 30 s cost about 300 potency a pull: moving early with one charge left, the guard keeps it and uses Swiftcast or holds the
 cast. Acceleration uses fall 0.5 a pull, and fill the runs instead.
+
+## Opener clipping and the end of Phase 2 (2026-11-28)
+
+User: "address the oGCD clipping in the opener and optimize for burst at the end of P2 to avoid enrage while retaining
+cooldowns for P3 if they're not needed."
+
+**Opener** (`scripts/rdm_opener.py`, the user's 71 Red Mage pulls of Nov 18-28, first 20 s): 52 GCDs started 0.08 s or more
+late with oGCDs before them. 42 were the window after the Dualcast Verthunder III with Manafication, Embolden and the user's
+hand-pressed Corps-a-corps (a third weave, 0.10-0.22 s); the rest also had that dash on top of the rules' weaves (Fleche +
+Corps-a-corps after Enchanted Zwerchhau, 0.45 s), except four double Engagements after Enchanted Redoublement (0.08-0.10 s).
+The rules now keep Engagement's charges in separate windows (replay: +0.01%). Leaving the second weave for the dash
+(`optOpenerDashRoom`, Embolden a GCD later) cost -0.17% in the replay, more than the clip (about 0.13 s a pull, -0.05%), so it
+is off; Manafication lets the combo start from 25 y, so the dash can go a window later.
+
+**Phase 2's end** (`scripts/dmu_p2_end.py`, all of the user's pulls Nov 18-28 that reached Ultimate Embrace #2): Forsaken Kefka
+must die before the fourth Light of Judgment, cast 43.7-44.7 s after the third. 32 pulls missed it (0.1-8.7% left, most
+1-4.5%); 78 made it, killing him 37.5-44.4 s after the third (median 41.9, about 2 s to spare). Aero III Assault and Phase 3
+come at fixed times whatever his HP. The user's 2-minute burst lands at +130-138 from the Forsaken, with the party's buffs, and
+comes back with theirs in Phase 3 (+254-259).
+
+The replay now scores no damage on a target at 0 HP (Kefka stays targetable a few seconds after he dies) and reads `ttk` from
+the logged HP (it was always 999); `run --ab` prints the potency landed in the 44 s before the check and in Phase 3.
+`optP2Check` (on) against off, 153 pulls: before the check 15,167 vs 15,159 a pull (the movement Acceleration charge, where
+the Bowels of Agony reserve allows it), Phase 3 even. Two stricter versions were worse: "he'll die anyway" by ttk x 1.15 + 1 s
+cut 845 potency before the check in 27 of 32 pulls (ttk runs short in the party's burst), and "ttk under 3 s and under 1%"
+121 in 7, for +536-1,461 in Phase 3. Holding Embolden or Manafication into Phase 3 would put them 60 s out of step with the
+party's buffs for the rest of the fight; the short cooldowns are back by Phase 3 anyway.

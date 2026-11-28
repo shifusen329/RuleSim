@@ -134,7 +134,7 @@ internal static class RdmCommands
     }
 
     public sealed record SimRun(double Pot, double Pot30, double Gcds, double Accel, double Gi, double Cancels, double Expired, Dictionary<string, double> Fires, string FirstGcds,
-        List<RunProbe>? Runs = null);
+        List<RunProbe>? Runs = null, double? PotP2Check = null, double? PotP3 = null);
 
     /// <summary> Dancing Mad's two long runs (2026-11-18, optAccelForRuns): Acceleration charges at the run's start (the second Graven
     /// Image + 9.8 s, Bowels of Agony + 7.0 s), and the Accelerations, GCDs and cancelled casts in the next 12 s. Alive throughout. </summary>
@@ -184,9 +184,20 @@ internal static class RdmCommands
                 inRun.Count(e => RdmSim.Defs.Values.Any(d => d.Name == e.What && d.Kind == AKind.Gcd)), inRun.Count(e => e.What.StartsWith("CANCELLED")));
         }).ToList();
         var first = string.Join(", ", sim.Log.Where(e => e.T <= 12000 && RdmSim.Defs.Values.Any(d => d.Name == e.What && d.Kind == AKind.Gcd)).Select(e => $"{SageSim.F(e.T)} {e.What}").Take(8));
+        // Dancing Mad's Phase 2 check (2026-11-28, RDM_ST.json optP2Check): potency landed from the third Light of Judgment to
+        // its enrage 44 s later (a dead Kefka takes none: RdmSim), in pulls that got there; and potency in Phase 3 (from
+        // Definition of Insanity), in pulls that got there.
+        var loj = w.CastStarts("Light of Judgment").OrderBy(x => x).ToList();
+        var fors = w.CastStarts("Forsaken").OrderBy(x => x).ToList();
+        double? p2 = null, p3 = null;
+        if (loj.Count >= 3 && fors.Count >= 1 && loj[2] > fors[0] && loj[2] + 44000 <= end)
+            p2 = sim.Damage.Where(d => d.T >= loj[2] && d.T < loj[2] + 44000).Sum(d => d.Potency * d.Mult);
+        var doi = w.CastStarts("Definition of Insanity").OrderBy(x => x).ToList();
+        if (doi.Count > 0 && doi[0] < end)
+            p3 = sim.Damage.Where(d => d.T >= doi[0]).Sum(d => d.Potency * d.Mult);
         return new SimRun(sim.Damage.Sum(d => d.Potency * d.Mult), sim.Damage.Where(d => d.T < 30000).Sum(d => d.Potency * d.Mult), sim.Gcds,
             sim.Uses.GetValueOrDefault("Acceleration"), sim.Uses.GetValueOrDefault("Grand Impact"), sim.Cancelled, sim.Expired.Values.Sum(),
-            sim.RuleFires.ToDictionary(kv => kv.Key, kv => (double)kv.Value), first, probes);
+            sim.RuleFires.ToDictionary(kv => kv.Key, kv => (double)kv.Value), first, probes, p2, p3);
     }
 
     public sealed record Outcome(string Key, string Name, uint Id, double ActiveMin, double EndS, int Countdown, double RealPot, int RealGcds, int RealAccel, int RealGi,
@@ -195,7 +206,8 @@ internal static class RdmCommands
     private static SimRun Mean(List<SimRun> l) => new(l.Average(x => x.Pot), l.Average(x => x.Pot30), l.Average(x => x.Gcds), l.Average(x => x.Accel), l.Average(x => x.Gi),
         l.Average(x => x.Cancels), l.Average(x => x.Expired),
         l.SelectMany(x => x.Fires).GroupBy(kv => kv.Key).ToDictionary(g => g.Key, g => g.Sum(kv => kv.Value) / l.Count), l[0].FirstGcds,
-        l.SelectMany(x => x.Runs ?? []).ToList());
+        l.SelectMany(x => x.Runs ?? []).ToList(),
+        l.All(x => x.PotP2Check is not null) ? l.Average(x => x.PotP2Check!.Value) : null, l.All(x => x.PotP3 is not null) ? l.Average(x => x.PotP3!.Value) : null);
 
     private static Outcome? One(PullSummary s, Actor rdm, PullReplay r, string rulesDir, int seeds, string key)
     {
@@ -290,6 +302,12 @@ internal static class RdmCommands
             Ab("pulls under 3:20 (Phase 1)", R.Where(o => o.EndS < 200).ToList());
             Ab("pulls 3:20 to 9:00", R.Where(o => o.EndS is >= 200 and < 540).ToList());
             Ab("pulls 9:00 or more", R.Where(o => o.EndS >= 540).ToList());
+            var c2 = R.Where(o => o.Base.PotP2Check is not null && o.Alt!.PotP2Check is not null).ToList();
+            var c3 = R.Where(o => o.Base.PotP3 is not null && o.Alt!.PotP3 is not null).ToList();
+            if (c2.Count > 0)
+                Console.WriteLine($"  Phase 2 check (third Light of Judgment to +44 s, on a living Kefka): {c2.Count} pulls, {c2.Sum(o => o.Base.PotP2Check!.Value) / c2.Count:0} -> {c2.Sum(o => o.Alt!.PotP2Check!.Value) / c2.Count:0} per pull; better {c2.Count(o => o.Alt!.PotP2Check > o.Base.PotP2Check + 1)}, worse {c2.Count(o => o.Alt!.PotP2Check < o.Base.PotP2Check - 1)}");
+            if (c3.Count > 0)
+                Console.WriteLine($"  Phase 3 (from Definition of Insanity): {c3.Count} pulls, {c3.Sum(o => o.Base.PotP3!.Value) / c3.Count:0} -> {c3.Sum(o => o.Alt!.PotP3!.Value) / c3.Count:0} per pull; better {c3.Count(o => o.Alt!.PotP3 > o.Base.PotP3 + 1)}, worse {c3.Count(o => o.Alt!.PotP3 < o.Base.PotP3 - 1)}");
             foreach (var g in R.GroupBy(o => o.Name).Where(g => g.Count() >= 3).OrderByDescending(g => g.Count())) Ab(g.Key, g.ToList());
             // The two long runs: Acceleration charges at the start, Accelerations, GCDs and cancels in the 12 s after (every seed).
             foreach (var name in R.SelectMany(o => o.Base.Runs ?? []).Select(x => x.Name).Distinct())

@@ -10,6 +10,15 @@ internal static class SharedBuiltins
 {
     public static double B(bool b) => b ? 1 : 0;
 
+    /// <summary> Seconds until the actor's logged HP reaches 0 at its loss over the last 6 s; 0 when dead, 999 when not falling. </summary>
+    public static double Ttk(World w, Actor a, int t)
+    {
+        double now = a.Hp.At(t, a.MaxHp), then = a.Hp.At(t - 6000, a.MaxHp);
+        if (now <= 0) return 0;
+        var rate = (then - now) / 6.0;
+        return rate > 0 ? Math.Min(999, now / rate) : 999;
+    }
+
     public static void Fn(Dictionary<string, RuleFunction> f, string name, ParamKind[] p, int req, Func<RuleArg[], Func<double>> bind) =>
         f[name] = new RuleFunction(name, p, req, bind, "");
 
@@ -51,8 +60,9 @@ internal static class SharedBuiltins
         V(f, "combatTime", () => now() >= 0 ? now() / 1000.0 : 0);
         V(f, "hasTarget", () => B(target() is not null));
         V(f, "targetHp", () => target() is { } t ? w.HpPct(t, now()) : 0);
-        // Time-to-kill is only read outside Dancing Mad (the dungeon checks stand down in zone 1363): unknown here.
-        V(f, "ttk", () => 999);
+        // Time-to-kill from the target's logged HP loss over the last 6 s, as the plugin's TargetHealth.SecondsToKill
+        // (2026-11-28: RDM_ST.json's Dancing Mad Phase 2 end reads it; it was always 999 here before). 999 = not falling.
+        V(f, "ttk", () => target() is { MaxHp: > 0 } t ? Ttk(w, t, now()) : 999);
         // The game's auto-target with nothing hostile targeted: the logged player always had the boss targeted when it mattered.
         V(f, "autoTarget", () => 0);
         V(f, "nearestEnemy", () => 0);   // the replays always have their target; "setTarget" is a no-op here (2026-11-18)

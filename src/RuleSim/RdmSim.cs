@@ -480,10 +480,12 @@ internal sealed class RdmSim : IRuleRuntime
         if (isGcd && !keepCombo) ComboUntil = int.MinValue;
 
         // Damage: the target within reach. A pre-pull spell that lands in the last second before the pull is the pull's first hit.
+        // Nothing on a target the log shows at 0 HP (2026-11-28: Phase 2's Kefka stays targetable a few seconds after he
+        // dies, and the transition is timed, so a combo started then did nothing; its mana would have carried into Phase 3).
         if (potency > 0 && T >= -1000)
         {
             var reach = d.Melee && Has(RS.Manafication) ? 25 : Math.Max(d.Range, 3);
-            if (target is { IsPlayer: false } && Dist(target) <= reach)
+            if (target is { IsPlayer: false } && Dist(target) <= reach && (target.MaxHp <= 0 || W.HpPct(target, Math.Max(0, T)) > 0))
                 Damage.Add((Math.Max(0, T), d.Name, potency, (Has(RS.Embolden) ? EmboldenSelf : 1) * W.RaidBuffs(target, Math.Max(0, T)).Mult));
         }
     }

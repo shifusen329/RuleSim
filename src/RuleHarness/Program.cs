@@ -877,6 +877,44 @@ E2E("RDM examples embedded", new[] { "RDM_ST", "RDM_AoE" }.All(n => wrath.GetMan
     E2E("RDM_AoE: Verflare only when white is higher", Prop<string>(aoe[Index(aoe, "Verflare")], "WhenSource") == "stacks == 3 && !blackHigher"
         && Defines("RDM_AoE.json")["blackHigher"] == "black >= white");
 
+    // 2026-11-28 (user: "address the oGCD clipping in the opener and optimize for burst at the end of P2 to avoid enrage while
+    // retaining cooldowns for P3 if they're not needed"; RuleSim scripts/rdm_opener.py, dmu_p2_end.py). Phase 2's end: from the
+    // third Light of Judgment to its enrage 44 s later the held Acceleration charge goes too (accKeep still applies); no paid
+    // combo once Kefka is at 0 HP or the check has passed, until Phase 3 (its mana carries over); Manafication's free combo
+    // still goes. The opener: Engagement's charges in separate weave windows; the dash room off by default.
+    {
+        var sd = Defines("RDM_ST.json");
+        double Keep(double sLoJ, double hp, int swordplay, int doi = 0, int loj = 3, int fors = 1)
+        {
+            var d = new Dictionary<string, string>
+            {
+                ["p2Keep"] = sd["p2Keep"], ["p2Check"] = sd["p2Check"],
+                ["p2End"] = sd["p2End"].Replace("castsSeen(Forsaken)", "cF").Replace("castsSeen(LightOfJudgment)", "cL").Replace("castsSeen(DefinitionOfInsanity)", "cD"),
+                ["optP2Check"] = "1", ["zone"] = "1363", ["cF"] = $"{fors}", ["cL"] = $"{loj}", ["cD"] = $"{doi}",
+                ["targetHp"] = $"{hp}", ["swordplay"] = $"{swordplay}"
+            };
+            foreach (var k in d.Keys.ToList())
+                d[k] = d[k].Replace("sinceCast(LightOfJudgment)", $"{sLoJ}").Replace("buff(MagickedSwordplay)", "swordplay");
+            return Eval("p2Keep", d);
+        }
+        string W(string name) => Prop<string>(st[Index(st, name)], "WhenSource");
+        E2E("RDM_ST: Dancing Mad Phase 2 end (optP2Check, on): the held Acceleration before the check; no paid combo on a dead Kefka or after the check",
+            sd["optP2Check"] == "1"
+            && sd["p2End"] == "optP2Check && zone == 1363 && castsSeen(Forsaken) == 1 && castsSeen(LightOfJudgment) == 3 && castsSeen(DefinitionOfInsanity) == 0"
+            && sd["p2Check"] == "p2End && sinceCast(LightOfJudgment) < 44" && sd["p2Push"] == "p2Check && targetHp > 0 && p2Left > 2.5"
+            && sd["startCombo"].Contains("lower >= 50 && !p2Keep && (")
+            && W("Acceleration (on cooldown, above the held charges)").Contains("charges(Acceleration) > if(p2Push, 0, optAccelerationHold)")
+            && W("Acceleration (on cooldown, above the held charges)").EndsWith("&& !accKeep")
+            && Keep(30, 5, 0) == 0 && Keep(30, 0, 0) == 1 && Keep(45, 3, 0) == 1 && Keep(45, 0, 1) == 0 && Keep(45, 0, 0, doi: 1) == 0
+            && Keep(30, 0, 0, loj: 2) == 0 && Keep(30, 0, 0, fors: 2) == 0,
+            sd.GetValueOrDefault("p2Keep"));
+        E2E("RDM_ST: opener weaves: Engagement's charges in separate windows; the Corps-a-corps dash room an option, off",
+            sd["engagePair"] == "justUsed(Engagement, 1.2)" && W("Engagement").EndsWith("&& !engagePair")
+            && sd["optOpenerDashRoom"] == "0" && W("Embolden").EndsWith("&& !dashRoom")
+            && sd["dashRoom"] == "optOpenerDashRoom && inCombat && combatTime < 6 && !inMelee && charges(Corpsacorps) >= 1 && justUsed(Manafication, 2)"
+            && !Defines("DMU_Mit_RDM.json")["m2Short"].Split(" || ").Contains("m2Rr3"));
+    }
+
     // DMU_Mit_RDM (2026-10-31, user): the first Addle lands before the first Double-trouble Trap (confetti) hit
     // (Mystery Magic #1 + 17.2) and lasts through the first Light of Judgment hit (+30.4): pressed from +15.0, right
     // before a cast too, and a hard cast that would start in the second before that window waits for it.

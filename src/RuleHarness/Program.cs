@@ -1521,7 +1521,28 @@ E2E("PLD examples embedded", new[] { "PLD_ST", "PLD_AoE", "DMU_Mit_PLD" }.All(n 
         E2E("DMU_Mit_PLD: Ultimate Embrace #1 alone for a Warrior MT (optUe1Holmgang, off): the Gunbreaker plan's defines; Rampart/Guardian, Holy Sheltron, Bulwark use them; Intervention unchanged",
             pd["optUe1Holmgang"] == "0" && pd["ue1Solo"] == gd["ue1Solo"] && pd["ue1Stack"] == gd["ue1Stack"] && pd["ueCastMine"] == gd["ueCastMine"]
             && pd["bigWin"].Contains("|| ue1Stack ||") && pd["sheltronWhen"].Contains("|| ueCastMine ||") && pd["bulwarkWhen"].Contains("|| ueCastMine ||")
-            && !System.Text.RegularExpressions.Regex.IsMatch(own, @"\bue1Win\b|\bueCast\b") && pd["coTankWhen"].Contains("ueCast && oath >= 100"));
+            && !System.Text.RegularExpressions.Regex.IsMatch(own, @"\bue1Win\b|\bueCast\b") && pd["coTankWhen"].EndsWith("|| ueCoTank)"));
+        // 2026-11-28 (user: "Intervention is going off at the wrong time between P1 and P2"): the spare Oath is kept from
+        // Mystery Magic #3 to Ultimate Embrace #1 (it went on an Intervention on the MT there in 22 of the user's 23 OT pulls
+        // of Nov 26-28, leaving 50-95 at the cast), and Ultimate Embrace's Intervention goes with 100 Oath or after the Holy
+        // Sheltron for it (which sorts first): its 0.8 s landing and 4 s Resolve reach the hit 0.3 s after the 4.7 s bar.
+        double UeCo(string castIn, int oath, int sheltron) => Eval("ueCoTank", new()
+        {
+            ["ueCoTank"] = pd["ueCoTank"].Replace("enemyCastIn(UltimateEmbrace)", "ueIn").Replace("enemyCast(UltimateEmbrace)", "1").Replace("buff(HolySheltron)", "hs"),
+            ["ueIn"] = castIn, ["oath"] = $"{oath}", ["hs"] = $"{sheltron}"
+        });
+        double OathFreeAt(int mm, int ue, int oath) => Eval("oathFree", new()
+        {
+            ["oathFree"] = pd["oathFree"], ["oathTransition"] = pd["oathTransition"].Replace("castsSeen(MysteryMagic)", "mmN").Replace("castsSeen(UltimateEmbrace)", "ueN"),
+            ["optFreeOath"] = "1", ["oathOpener"] = "0", ["oathSoon"] = "0", ["mmN"] = $"{mm}", ["ueN"] = $"{ue}", ["oath"] = $"{oath}"
+        });
+        var shB = planRules.IndexOf(R(planRules, "Holy Sheltron (buster)")); var ivB = planRules.IndexOf(R(planRules, "Intervention (other tank's buster)"));
+        E2E("DMU_Mit_PLD: spare Oath kept from Mystery Magic #3 to Ultimate Embrace #1; its Intervention 0.5-4.1 s into the bar with 100 Oath or after Holy Sheltron",
+            pd["oathTransition"] == "castsSeen(MysteryMagic) == 3 && castsSeen(UltimateEmbrace) == 0" && pd["oathFree"].Contains("&& !oathTransition &&")
+            && OathFreeAt(3, 0, 100) == 0 && OathFreeAt(2, 0, 100) == 1 && OathFreeAt(3, 1, 100) == 1
+            && UeCo("4.3", 100, 0) == 0 && UeCo("4.1", 100, 0) == 1 && UeCo("0.7", 100, 0) == 1 && UeCo("0.6", 100, 0) == 0
+            && UeCo("2.0", 50, 0) == 0 && UeCo("2.0", 50, 1) == 1 && shB < ivB
+            && 4.7 - 4.2 + 0.8 + 4 >= 5.0 && 4.7 - 0.6 + 0.8 <= 5.0, pd["ueCoTank"]);
         var popts = ((IEnumerable)Prop<object>(plan, "Options")).Cast<object>().ToList();
         E2E("DMU_Mit_PLD.json: every option labelled with help (12 since 2026-11-27: optOtStance, optUe1Holmgang, optWingsSprint, optLoj2Passage, optLoj3Passage)", popts.Count == 12 && popts.All(o => !string.IsNullOrEmpty(Prop<string>(o, "Help")) && Prop<string>(o, "Label") != Prop<string>(o, "Name")),
             string.Join(", ", popts.Select(o => Prop<string>(o, "Name"))));

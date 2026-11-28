@@ -14,6 +14,8 @@ User, 2026-11-26: "Fix the Reprisal and Knight's Benediction timing" (DMU_Mit_PL
     digits of its id: one name can be several actors), the players hit, the damage, whether your Reprisal (or another
     player's) was on that source, and Knight's Resolve / Knight's Benediction on each player it hit.
 Each line also says how long after the latest boss cast it came ("Light of Judgment #1 +6.2").
+As a Paladin, each press and boss cast also shows your Oath gauge just before it ("[Oath 95]", from your 31 lines; 2026-11-28,
+the Oath-gauge Intervention between Phases 1 and 2).
 """
 import argparse
 import collections
@@ -51,6 +53,7 @@ def pulls(path, since, me_opt):
     zone, T, cur, me, names = None, None, None, me_opt, {}
     hp = {}                                   # id -> (current, max)
     up = collections.defaultdict(dict)        # target id -> {status: (source, expiry datetime)}
+    oath = None                               # your Oath gauge (31 lines: job byte 0x13 = Paladin, the Oath two bytes up)
     for raw in open(path, 'rb'):
         h = raw[:4]
         if h.startswith(b'01|'):
@@ -64,6 +67,15 @@ def pulls(path, since, me_opt):
             names[l[2]] = l[3]
             continue
         if zone != '553':
+            continue
+        if h.startswith(b'31|'):
+            l = raw.decode('utf-8', 'replace').split('|')
+            if len(l) > 3 and l[2] == me:
+                try:
+                    v = int(l[3], 16)
+                    oath = (v >> 16) & 0xFF if v & 0xFF == 0x13 else None
+                except ValueError:
+                    pass
             continue
         if h.startswith(b'39|'):
             l = raw.decode('utf-8', 'replace').split('|')
@@ -108,7 +120,7 @@ def pulls(path, since, me_opt):
                 r = (ts(l[1]) - T).total_seconds()
                 if r - cur['last'].get(l[5], -99) > 2:
                     cur['casts'][l[5]] += 1
-                    cur['ev'].append((r, 'cast', f"{l[3]}: {l[5]} #{cur['casts'][l[5]]}"))
+                    cur['ev'].append((r, 'cast', f"{l[3]}: {l[5]} #{cur['casts'][l[5]]}" + (f" [Oath {oath}]" if oath is not None else '')))
                 cur['last'][l[5]] = r
         elif h.startswith(b'21|') or h.startswith(b'22|'):
             l = raw.decode('utf-8', 'replace').split('|')
@@ -118,8 +130,8 @@ def pulls(path, since, me_opt):
             except (ValueError, IndexError):
                 pass
             if l[2] == me and l[5] in PRESS:
-                if not cur['ev'] or cur['ev'][-1][2] != f"PRESS {l[5]} -> {l[7]}" or r - cur['ev'][-1][0] > 1:
-                    cur['ev'].append((r, 'press', f"PRESS {l[5]} -> {l[7]}"))
+                if not cur['ev'] or cur['ev'][-1][2].split(' [Oath ')[0] != f"PRESS {l[5]} -> {l[7]}" or r - cur['ev'][-1][0] > 1:
+                    cur['ev'].append((r, 'press', f"PRESS {l[5]} -> {l[7]}" + (f" [Oath {oath}]" if oath is not None else '')))
             elif l[2][:1] == '4' and l[6][:1] == '1' and l[5] and l[4] != 'C252' and not l[5].startswith('unknown'):
                 d = damage(l)
                 if d <= 0:
@@ -169,7 +181,7 @@ def main():
         anchor = None
         for r, kind, text in ev:
             if kind == 'cast':
-                anchor = (text.split(': ', 1)[1], r)
+                anchor = (text.split(': ', 1)[1].split(' [Oath ')[0], r)
             if r < a.frm or r > a.to:
                 continue
             rel = f"{anchor[0]} +{r - anchor[1]:.1f}" if anchor and kind != 'cast' else ''

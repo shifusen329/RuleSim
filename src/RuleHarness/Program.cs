@@ -890,6 +890,45 @@ E2E("RDM examples embedded", new[] { "RDM_ST", "RDM_AoE" }.All(n => wrath.GetMan
     var hold = Index(plan, "Hold the cast for Addle (plan)");
     E2E("DMU_Mit_RDM: a hard cast waits for the confetti Addle, right after the Addle rule", hold > 0 && hold == Index(plan, "Addle (plan)") + 1
         && Prop<uint>(plan[hold], "ActionId") == 1000004 && Prop<string>(plan[hold], "WhenSource").StartsWith("dttSoon && hardNext && "));
+    // 2026-11-28 (user: a Red Mage in the M2 slot, "1 feint and 2 addles"; RuleSim scripts/dmu_addle_plan.py): the R2 caster
+    // keeps the sheet's Addles, yours go in ten windows around them. Each window's edges, and that an Addle pressed in it
+    // lands (0.6 s) by its first hit and lasts (15 s) past its last, from the hit times in six clears (s after the anchor).
+    double M2At(string define, string anchor, int n, double t, string? other = null)
+    {
+        var src = pd[define].Replace($"castsSeen({anchor})", "aN").Replace($"sinceCast({anchor})", "aT");
+        if (other is not null)
+            src = src.Replace($"castsSeen({other})", "0").Replace($"sinceCast({other})", "999");
+        return Eval(define, new() { [define] = src, ["aN"] = $"{n}", ["aT"] = $"{t}" });
+    }
+    var addleRule = plan[Index(plan, "Addle (plan)")];
+    var m2Names = pd["m2Addle"].Split(" || ");
+    E2E("DMU_Mit_RDM: fake melee (optSlot 2, off by default): ten Addle windows around R2's sheet Addles; R2's windows unchanged",
+        pd["optSlot"] == "1" && pd["m2"] == "optSlot == 2" && pd["planAddle"] == "if(m2, m2Addle, addleWhen)" && pd["planShort"] == "if(m2, m2Short, shortAddle)"
+        && m2Names.Length == 10 && m2Names.All(pd.ContainsKey) && pd["m2Short"].Split(" || ").All(m2Names.Contains)
+        && Prop<string>(addleRule, "WhenSource").Contains("planShort && beforeCast) && planAddle && hasTarget")
+        && Prop<string>(plan[hold], "WhenSource").EndsWith("&& !m2"),
+        pd.GetValueOrDefault("m2Addle"));
+    E2E("DMU_Mit_RDM: fake melee windows land before each first hit and last past each last hit (six clears' hit times)",
+        M2At("m2Rr3", "RevoltingRuinIII", 1, 4.3) == 1 && M2At("m2Rr3", "RevoltingRuinIII", 1, 4.4) == 0 && M2At("m2Rr3", "RevoltingRuinIII", 2, 1) == 0
+        && M2At("m2Loj2", "RevoltingRuinIII", 2, 24.7) == 0 && M2At("m2Loj2", "RevoltingRuinIII", 2, 24.8) == 1 && M2At("m2Loj2", "RevoltingRuinIII", 2, 27.7) == 1
+        && M2At("m2Loj2", "RevoltingRuinIII", 2, 27.8) == 0 && 24.8 + 15.6 > 40.3 && 27.7 + 0.6 <= 28.4
+        && M2At("m2Towers", "PastsEnd", 1, 3.2, "FuturesEnd") == 0 && M2At("m2Towers", "PastsEnd", 1, 3.3, "FuturesEnd") == 1
+        && M2At("m2Towers", "FuturesEnd", 1, 6.0, "PastsEnd") == 1 && M2At("m2Towers", "FuturesEnd", 1, 6.1, "PastsEnd") == 0
+        && M2At("m2Towers", "PastsEnd", 2, 4.0, "FuturesEnd") == 0 && 3.3 + 15.6 > 18.8 && 6.0 + 0.6 <= 6.7
+        && M2At("m2Wings", "WingsOfDestruction", 1, 5.8) == 0 && M2At("m2Wings", "WingsOfDestruction", 1, 5.9) == 1
+        && M2At("m2Wings", "WingsOfDestruction", 2, 3.4) == 1 && M2At("m2Wings", "WingsOfDestruction", 2, 3.5) == 0 && 5.9 + 15.6 > 21.4 && 10.1 + 3.4 + 0.6 <= 14.2
+        && M2At("m2Cyclone", "Trance", 1, 16.9) == 0 && M2At("m2Cyclone", "Trance", 1, 31.4) == 1 && M2At("m2Cyclone", "Trance", 1, 31.5) == 0 && 31.4 + 0.6 <= 32.1
+        && M2At("m2Quakes", "SlapHappy", 4, 5.2) == 0 && M2At("m2Quakes", "SlapHappy", 4, 5.3) == 1 && M2At("m2Quakes", "SlapHappy", 4, 9.9) == 1
+        && M2At("m2Quakes", "SlapHappy", 3, 6.0) == 0 && 5.3 + 15.6 > 20.8 && 9.9 + 0.6 <= 10.6
+        && M2At("m2KnockDown", "KnockDown", 1, 0) == 1 && M2At("m2KnockDown", "KnockDown", 1, 10.0) == 0 && 9.9 + 0.6 <= 10.55
+        && M2At("m2Upsurge2", "UltimaUpsurge", 2, 4.3) == 1 && M2At("m2Upsurge2", "UltimaUpsurge", 1, 1) == 0 && 4.3 + 0.6 <= 5.0
+        && M2At("m2Celestriad", "CatastrophicChoice", 1, 1.4) == 0 && M2At("m2Celestriad", "CatastrophicChoice", 1, 4.2) == 1
+        && M2At("m2Celestriad", "CatastrophicChoice", 1, 4.3) == 0 && 1.5 + 15.6 > 17.0 && 4.2 + 0.6 <= 4.9
+        && M2At("m2Forsaken", "Forsaken", 2, 7.7) == 0 && M2At("m2Forsaken", "Forsaken", 2, 9.3) == 1 && M2At("m2Forsaken", "Forsaken", 2, 9.4) == 0
+        && M2At("m2Forsaken", "Forsaken", 5, 8.0) == 0 && 7.8 + 15.6 > 23.3 && 9.3 + 0.6 <= 10.0
+        // the 90 s recast between the tight pairs: Black Hole Earthquakes -> Knock Down's first hit (93.2 s later), Celestriad ->
+        // Forsaken hits 1-4 (85.9 s later)
+        && 5.3 + 90 <= 93.2 + 4.4 && 1.5 + 90 <= 85.9 + 9.3);
 }
 
 // ---- Reaper: two modes ----

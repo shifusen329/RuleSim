@@ -34,8 +34,11 @@ internal sealed class ResolveContext
 
     public ComboRole ComboRole { get; init; }
 
-    // Multiplies the barriers granted while it's set (Zoe, a spread crit Adloquium, Rising Rhythm).
+    // Multiplies the barriers granted and the HP restored while it's set (Zoe, a spread crit
+    // Adloquium, Rising Rhythm).
     public float ShieldScale { get; set; } = 1f;
+
+    public List<HealResult> Heals { get; } = [];
 
     // Who the action reached, in order.
     public List<ulong> Hit { get; } = [];
@@ -58,6 +61,21 @@ internal sealed class ResolveContext
     {
         overlay[(target.Id, status)] = new StatusView(status, (ushort)param, duration);
         Changes.Add(new StatusChange(target.Id, StatusChangeKind.Grant, status, (ushort)param, duration, shieldScale));
+        if (!Hit.Contains(target.Id)) Hit.Add(target.Id);
+    }
+
+    public void Heal(IActor target, float potency, float damageShare = 0f, float damageWindow = 0f)
+    {
+        if (!target.IsAlive) return;
+        var scale = ShieldScale * Healing.OutgoingOf(Caster) * Healing.IncomingOf(target);
+        Heals.Add(new HealResult(target.Id, potency * scale, Healing.SourceOf(State.Job), DamageShare: damageShare * scale, DamageWindow: damageWindow));
+        if (!Hit.Contains(target.Id)) Hit.Add(target.Id);
+    }
+
+    public void HealToFull(IActor target)
+    {
+        if (!target.IsAlive) return;
+        Heals.Add(new HealResult(target.Id, 0f, Healing.SourceOf(State.Job), ToFull: true));
         if (!Hit.Contains(target.Id)) Hit.Add(target.Id);
     }
 

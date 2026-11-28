@@ -37,6 +37,11 @@ public class TraceTests
         (Job.Scholar, 16545, 1917, "the seraph's own follow-up action grants it"),
         (Job.Scholar, 16546, 1917, "the seraph's own follow-up action grants it"),
         (Job.Scholar, 16538, 317, "the fairy's own follow-up action grants it"),
+        (Job.Scholar, 16537, 315, "the fairy's own follow-up action grants it"),
+        (Job.Scholar, 37014, 3885, "Seraphism's party regen is an aura the server applies on its tick"),
+        (Job.WhiteMage, 3569, 1912, "Asylum's zone grants it to whoever stands in it"),
+        (Job.Astrologian, 0, 3894, "Helios Conjunction's regen lands with its heal, as late as the caster's next action"),
+        (Job.Astrologian, 3613, 956, "Wheel of Fortune comes from Collective Unconscious's aura on its tick, after the action"),
         (Job.Dancer, 16011, 1825, "Devilment's copy on the dance partner"),
         (Job.Scholar, 188, 299, "Sacred Soil's zone grants it to whoever stands in it"),
         (Job.Reaper, 24400, 2599, "the server re-sends Arcane Circle to the party mid-window"),
@@ -53,6 +58,12 @@ public class TraceTests
         (Job.Sage, 24311, 2643, "Panhaimatinon reaches only some of the party in the traces; the rule isn't clear"),
         (Job.Astrologian, 25875, 2718, "the server ends Macrocosmos on everyone a moment after Microcosmos, past the action's own lines"),
     ];
+
+    private const int HealEntry = 4;
+
+    // Heals no entry of the action carries: the fairy's own action does (Fey Blessing, Consolation),
+    // or the heal comes as Macrocosmos ends, a moment after Microcosmos.
+    private static readonly HashSet<uint> HealedApart = [16543, 16546, 25875];
 
     private static bool IsAccepted(TraceBundle b, ushort status)
         => Accepted.Any(a => (int)a.Job == b.CasterJob && (a.Action == b.Action || a.Action == 0) && a.Status == status);
@@ -125,6 +136,17 @@ public class TraceTests
             if (target == caster && Rules.StatusClearedOnAction.ContainsKey(status)
                 && before.TryGetValue(target, out var held) && held.ContainsKey(status) && !IsAccepted(b, status))
                 problems.Add($"{b.Name}: the server ended {status} on {target:X}, the resolver didn't");
+
+        // Who is healed, for the actions the rules heal with.
+        if (all.Heals.Count > 0 && !HealedApart.Contains(b.Action))
+        {
+            var serverHealed = b.Targets.Where(t => t.Effects.Any(e => e.Type == HealEntry)).Select(t => TraceBundle.Hex(t.Id)).ToHashSet();
+            var healed = all.Heals.Select(h => h.Target).ToHashSet();
+            foreach (var target in healed.Except(serverHealed))
+                if (!AtTheEdge(b, target)) problems.Add($"{b.Name}: healed {target:X} that the server didn't");
+            foreach (var target in serverHealed.Except(healed))
+                if (!AtTheEdge(b, target)) problems.Add($"{b.Name}: the server healed {target:X}, the resolver didn't");
+        }
 
         if (b.Owner && TraceBundle.Gauge(b.GaugeAfter) is { } after)
             foreach (var i in GaugeBytes.Of((Job)b.CasterJob))

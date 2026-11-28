@@ -40,7 +40,7 @@ doesn't work. Marks: ✅ works · ⚠️ partial · ❌ not simulated · ➖ not
 | BRD | Repertoire/Soul Voice/Song-Gauge economy unmodelled |
 | RPR | Shadow/Whorl of Death KO-gated Soul over-generates; Plentiful Harvest unreachable solo (party mechanic) |
 | SCH | Emergency Tactics/Protraction/Expedience/Dissipation self-buffs; Faerie Gauge unmodelled |
-| AST | card set per draw unverified; Synastry/Collective Unconscious self-buff icons; Horoscope's and Macrocosmos's heals |
+| AST | card set per draw unverified; Synastry/Collective Unconscious self-buff icons; heals as Horoscope, Macrocosmos, Earthly Star or Exaltation run out |
 | NIN | Mudra → Ninjutsu not simulable (no writable field); Raiton over-grants Raiju Ready; Huton → Shadow Walker |
 
 ## Recurring open gaps

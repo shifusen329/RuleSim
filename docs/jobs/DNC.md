@@ -18,7 +18,7 @@ _✅ works · ⚠️ partial · ❌ not simulated · ➖ nothing to simulate (pu
 | Bloodshower | 15996 | ✅ | 50% feather + Esprit; consumes Flow. |
 | Fan Dance II | 16008 | ✅ | 50% Threefold Fan Dance (1820); −1 feather. |
 | En Avant | 16010 | ➖ | Native dash/charges. |
-| Curing Waltz | 16015 | ➖ | Heal. |
+| Curing Waltz | 16015 | ✅ | Heals 300 within 5y. |
 | Shield Samba | 16012 | ➖ | Mitigation + self-icon; no rotational gate. |
 | Closed Position | 16006 | ➖ | Partnership utility; no rotational gate. |
 | Ending | 18073 | ➖ | Ends partnership. |

@@ -17,7 +17,7 @@ _✅ works · ⚠️ partial · ❌ not simulated · ➖ nothing to simulate (pu
 | Burst Strike | 16162 | ✅ | Spends 1 cartridge; Ready to Blast (2686). |
 | Nebula | 16148 | ➖ | Mitigation. |
 | Demon Slaughter | 16149 | ✅ | +1 cartridge (AoE combo finish). |
-| Aurora | 16151 | ➖ | Heal. |
+| Aurora | 16151 | ✅ | Aurora regen (1835). |
 | Superbolide | 16152 | ➖ | Invuln; mitigation. |
 | Sonic Break | 16153 | ✅ | Consumes Ready to Break (3886). |
 | Trajectory | 36934 | ➖ | Gap closer. |

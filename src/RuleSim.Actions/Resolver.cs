@@ -44,6 +44,7 @@ public sealed class Resolver(IActionSheet sheet)
         foreach (var id in ctx.Hit)
             if (!result.Targets.Contains(id)) result.Targets.Add(id);
         result.Combo = ctx.ComboRole;
+        result.Heals.AddRange(ctx.Heals);
         result.Zones.AddRange(ctx.Zones);
         result.Warnings.AddRange(ctx.Warnings);
         if (ctx.GaugeChanged) result.Gauge = (byte[])state.Gauge.Clone();

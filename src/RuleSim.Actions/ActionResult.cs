@@ -39,6 +39,7 @@ public sealed class ActionResult
     public List<ulong> Targets { get; } = [];
 
     public List<StatusChange> Statuses { get; } = [];
+    public List<HealResult> Heals { get; } = [];
     public List<GroundZone> Zones { get; } = [];
 
     // How the action took part in a linear combo, before it advanced.

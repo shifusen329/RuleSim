@@ -40,6 +40,14 @@ public static class Rules
         [7531] = [Status(1191, 20f)],   // Rampart
         [7535] = [EnemyStatus(1193, 15f)],   // Reprisal
 
+        // Heals outside the healers
+        [3541]  = [Heal(1000f)],                        // Clemency
+        [3552]  = [Heal(1200f), Status(2681, 15f)],     // Equilibrium
+        [16151] = [TargetStatus(1835, 18f)],            // Aurora
+        [7541]  = [Heal(800f)],                         // Second Wind
+        [16015] = [Heal(300f)],                         // Curing Waltz
+        [7514]  = [Heal(500f)],                         // Vercure
+
         // Melee / caster role
         [7549] = [EnemyStatus(1195, 15f)],   // Feint
         [7560] = [EnemyStatus(1203, 15f)],   // Addle
@@ -213,14 +221,20 @@ public static class Rules
         [3587] = [Gauge(SchAetherflow, 3)],   // Dissipation
         [7436]  = [Status(3882, 30f)],        // Chain Stratagem → Impact Imminent
         [16542] = [Status(1896, 15f)],        // Recitation
-        [37014] = [Status(3884, 20f)],   // Seraphism → self-status (Manifestation/Accession/Seraphic Halo swaps)
-        [37015] = [TargetStatus(297, 30f)],   // Manifestation → Galvanize
+        [37014] = [Status(3884, 20f), PartyStatus(3885, 20f, 50f)],   // Seraphism → self-status (Manifestation/Accession/Seraphic Halo swaps) + the party's regen
+        [37015] = [Heal(360f), TargetStatus(297, 30f, shieldScale: 1.8f)],   // Manifestation → Galvanize
         [3585]  = [PartyStatus(297, 30f, 30f, shieldScale: 2.45f)],   // Deployment Tactics → a spread crit Adloquium's Galvanize on the party
-        [37016] = [TargetStatus(297, 30f)],                 // Accession → Galvanize
-        [186]   = [TargetStatus(297, 30f)], [37013] = [TargetStatus(297, 30f)],   // Succor / Concitation → Galvanize
+        [37016] = [Heal(240f), TargetStatus(297, 30f, shieldScale: 1.2f)],   // Accession → Galvanize
+        [186]   = [Heal(200f), TargetStatus(297, 30f)], [37013] = [Heal(200f), TargetStatus(297, 30f)],   // Succor / Concitation → Galvanize
+        [185]   = [Heal(300f), TargetStatus(297, 30f, shieldScale: 1.5f)],   // Adloquium
+        [190]   = [Heal(450f)],                         // Physick
+        [189]   = [Heal(600f)],                         // Lustrate
+        [3583]  = [Heal(400f)],                         // Indomitability
+        [16543] = [PartyHeal(320f, 20f)],               // Fey Blessing
+        [16537] = [PartyStatus(315, 21f, 20f)],         // Whispering Dawn
         [25868] = [TargetStatus(2711, 20f)],                // Expedient → Desperate Measures
         [188]   = [GroundZone(299, 15f, 15f)],              // Sacred Soil
-        [16545] = [PartyStatus(1917, 30f, 30f)], [16546] = [PartyStatus(1917, 30f, 30f)],   // Summon Seraph / Consolation → Seraphic Veil
+        [16545] = [PartyStatus(1917, 30f, 30f)], [16546] = [PartyHeal(250f, 30f), PartyStatus(1917, 30f, 30f)],   // Summon Seraph / Consolation → Seraphic Veil
         [16538] = [PartyStatus(317, 20f, 30f)],             // Fey Illumination
 
         // VPR
@@ -245,13 +259,25 @@ public static class Rules
         [34633] = [Status(3665, 60f)], [34644] = [Status(3666, 60f)],  // Uncoiled Fury/Twinfang → Poised
 
         // WHM — Blood Lily only; casting these needs a Lily (passive gauge, not fed here)
-        [16531] = [Gauge(WhmBloodLily, 1)],   // Afflatus Solace
-        [16534] = [Gauge(WhmBloodLily, 1)],   // Afflatus Rapture
+        [16531] = [Gauge(WhmBloodLily, 1), Heal(800f)],   // Afflatus Solace
+        [16534] = [Gauge(WhmBloodLily, 1), Heal(400f)],   // Afflatus Rapture
         [136]   = [Status(157, 15f), Status(3879, 30f, 3)],   // Presence of Mind → self-haste + Sacred Sight (3 stk)
         [16536] = [Status(3881, 30f), Status(1872, 20f), PartyStatus(1873, 20f, 50f)],   // Temperance → Divine Grace (enables Divine Caress) + the party's 10%
         [37011] = [TargetStatus(3903, 10f)],   // Divine Caress
         [7433]  = [TargetStatus(1219, 10f)],   // Plenary Indulgence → Confession
-        [120]   = [Random(0.15f, Status(155, 15f))],   // Cure → Freecure (15%)
+        [120]   = [Heal(500f), Random(0.15f, Status(155, 15f))],   // Cure → Freecure (15%)
+        [135]   = [Heal(800f)],                         // Cure II
+        [131]   = [Heal(600f)],                         // Cure III, around its target
+        [124]   = [Heal(400f)],                         // Medica
+        [133]   = [Heal(250f), TargetStatus(150, 15f)],    // Medica II
+        [37010] = [Heal(250f), TargetStatus(3880, 15f)],   // Medica III
+        [137]   = [TargetStatus(158, 18f)],             // Regen
+        [3570]  = [Heal(700f)],                         // Tetragrammaton
+        [3571]  = [Heal(400f)],                         // Assize
+        [140]   = [HealToFull()],                       // Benediction
+        [3569]  = [Status(1911, 24f), GroundZone(1912, 15f, 24f)],   // Asylum: the caster's marker, and its zone's regen and 10% on heals received
+        [7432]  = [TargetStatus(1218, 15f)],            // Divine Benison
+        [25861] = [TargetStatus(2708, 8f)],             // Aquaveil
 
         // DNC — Feathers only (50% procs); Esprit is buff-gated, not modelled
         // Esprit +5 per own damage GCD (base Esprit-trait rate; dance-partner contribution not modelled), +50 from Tillana.
@@ -358,15 +384,21 @@ public static class Rules
         [16559] = [Status(3895, 30f), Status(1892, 20f)],   // Neutral Sect → Suntouched (enables Sun Sign) + Neutral Sect (Helios barriers)
         [37031] = [TargetStatus(3896, 15f)],   // Sun Sign
         // Helios Conjunction / Aspected Helios → barrier under Neutral Sect, and Horoscope → Horoscope Helios
-        [37030] = [IfCasterHas(1892, TargetStatus(1921, 30f)), TargetUpgrade(1890, 1891, 30f)],
-        [3601]  = [IfCasterHas(1892, TargetStatus(1921, 30f)), TargetUpgrade(1890, 1891, 30f)],
-        [3600]  = [TargetUpgrade(1890, 1891, 30f)],   // Helios, by its tooltip; UNVERIFIED, no trace has it over a plain Horoscope
+        [37030] = [Heal(250f), TargetStatus(3894, 15f), IfCasterHas(1892, TargetStatus(1921, 30f)), TargetUpgrade(1890, 1891, 30f)],
+        [3601]  = [Heal(250f), TargetStatus(836, 15f), IfCasterHas(1892, TargetStatus(1921, 30f)), TargetUpgrade(1890, 1891, 30f)],
+        [3600]  = [Heal(400f), TargetUpgrade(1890, 1891, 30f)],   // Helios; the upgrade is by its tooltip, UNVERIFIED: no trace has it over a plain Horoscope
         [16557] = [TargetStatus(1890, 10f)],          // Horoscope on the party around (enables its second press)
-        [16558] = [TargetRemove(1890, 1891)],         // Horoscope again
-        [3613]  = [TargetStatus(849, 10f)],    // Collective Unconscious
+        [16558] = [HealHolders(1890, 200f), HealHolders(1891, 400f), TargetRemove(1890, 1891)],   // Horoscope again
+        [3610]  = [Heal(800f)],                             // Benefic II
+        [3595]  = [Heal(250f), TargetStatus(835, 15f)],     // Aspected Benefic
+        [3614]  = [HealByMissingHp(400f, 1100f)],           // Essential Dignity
+        [16556] = [Heal(200f), TargetStatus(1889, 30f)],    // Celestial Intersection
+        [16553] = [Heal(200f), TargetStatus(1879, 15f)],    // Celestial Opposition
+        [7445]  = [Heal(400f)],                             // Lady of Crowns
+        [3613]  = [TargetStatus(849, 10f), TargetStatus(956, 15f)],    // Collective Unconscious + Wheel of Fortune's regen
         [25874] = [TargetStatus(2718, 15f)],   // Macrocosmos on the party around (enables Microcosmos)
-        [25875] = [TargetRemove(2718)],        // Microcosmos ends it on the others too
-        [3594]  = [Random(0.15f, Status(815, 15f))],   // Benefic → Enhanced Benefic II (15%)
+        [25875] = [HealDamageTaken(2718, 15f, 200f, 0.5f), TargetRemove(2718)],   // Microcosmos: 200, plus half the damage taken under it
+        [3594]  = [Heal(500f), Random(0.15f, Status(815, 15f))],   // Benefic → Enhanced Benefic II (15%)
         [7439]  = [Status(1224, 10f)],   // Earthly Star → Earthly Dominance (enables Stellar Detonation, first 10s)
 
         // PCT
@@ -384,10 +416,20 @@ public static class Rules
         // SGE
         [24290] = [Status(2606, 0f)],                     // Eukrasia (toggle, no-expiry)
         [37035] = [Status(3898, 20f), TargetStatus(3899, 20f)], // Philosophia + Eudaimonia on the party around
-        [24298] = [TargetStatus(2618, 15f)],              // Kerachole
+        [24298] = [TargetStatus(2618, 15f), TargetStatus(2938, 15f)],   // Kerachole + Kerakeia's regen
         [24300] = [Status(2611, 30f)],                    // Zoe
-        [37034] = [Boost(2611, 1.5f, TargetStatus(2609, 30f))], [24292] = [Boost(2611, 1.5f, TargetStatus(2609, 30f))],   // Eukrasian Prognosis II / I (Zoe: x1.5)
-        [24310] = [TargetStatus(3003, 20f), TargetStatus(3365, 30f)],   // Holos + Holosakos
+        [37034] = [Boost(2611, 1.5f, Heal(100f), TargetStatus(2609, 30f))], [24292] = [Boost(2611, 1.5f, Heal(100f), TargetStatus(2609, 30f))],   // Eukrasian Prognosis II / I (Zoe: x1.5)
+        [24291] = [Boost(2611, 1.5f, Heal(300f), TargetStatus(2607, 30f))],   // Eukrasian Diagnosis
+        [24284] = [Boost(2611, 1.5f, Heal(450f))],        // Diagnosis
+        [24286] = [Boost(2611, 1.5f, Heal(300f))],        // Prognosis
+        [27524] = [Boost(2611, 1.5f, Heal(600f))],        // Pneuma's heal, its own action (FollowUps)
+        [24296] = [Heal(600f)],                           // Druochole
+        [24299] = [Heal(400f)],                           // Ixochole
+        [24303] = [Heal(700f), TargetStatus(2619, 15f)],  // Taurochole
+        [24302] = [TargetStatus(2620, 15f), TargetStatus(2621, 15f)],   // Physis II + Autophysis
+        [24305] = [TargetStatus(2612, 15f)],              // Haima
+        [24317] = [TargetStatus(2622, 10f)],              // Krasis
+        [24310] = [Heal(300f), TargetStatus(3003, 20f), TargetStatus(3365, 30f)],   // Holos + Holosakos
         [24301] = [TargetRemove(2607, 2609)],                           // Pepsis spends the Eukrasian barriers
         [24311] = [TargetStatus(2613, 15f), OthersStatus(2643, 15f, 5)], // Panhaima + Panhaimatinon (5 stk) on the others
         [24309] = [Gauge(SgeAddersgall, 1)],              // Rhizomata → +1 Addersgall (passive fill in TimedGauges)
@@ -532,6 +574,7 @@ public static class Rules
     internal static readonly Dictionary<uint, (uint ActionId, float Delay)> FollowUps = new()
     {
         [16193] = (33215, 0.6f), [16194] = (33216, 0.6f), [16195] = (33217, 0.6f), [16196] = (33218, 0.6f),   // Technical Finish → its party buff
+        [24318] = (27524, 0.6f),   // Pneuma → its heal around the Sage
     };
 
     // action → the status that makes it free, spent instead of its gauge cost.
@@ -575,6 +618,12 @@ public static class Rules
     private static IEffect OthersStatus(ushort status, float duration, int stacks = 0) => new OthersStatusEffect(status, duration, stacks);
     private static IEffect TargetRemove(params ushort[] statuses) => new TargetRemoveEffect(statuses);
     private static IEffect TargetUpgrade(ushort from, ushort to, float duration) => new TargetUpgradeEffect(from, to, duration);
+    private static IEffect Heal(float potency) => new HealEffect(potency);
+    private static IEffect PartyHeal(float potency, float range) => new PartyHealEffect(potency, range);
+    private static IEffect HealToFull() => new HealToFullEffect();
+    private static IEffect HealByMissingHp(float full, float low) => new HealByMissingHpEffect(full, low);
+    private static IEffect HealHolders(ushort status, float potency) => new HealHoldersEffect(status, potency);
+    private static IEffect HealDamageTaken(ushort status, float granted, float potency, float share) => new HealDamageTakenEffect(status, granted, potency, share);
     private static IEffect Extend(ushort status, float seconds, float cap, bool grantIfMissing = false) => new ExtendEffect(status, seconds, cap, grantIfMissing);
     private static IEffect Form(ushort status) => new IfCasterLackedEffect(110, [Status(status, 30f)]);
     private static IEffect IfCasterHad(ushort status, params IEffect[] inner) => new IfCasterHadEffect(status, inner);

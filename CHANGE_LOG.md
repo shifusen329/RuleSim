@@ -4,6 +4,16 @@ Notable changes to RuleSim. It has no versions; entries are by date.
 
 ## 2026-11-28
 
+### Added
+
+- **Healing in RuleSim.Actions** (roadmap stage 1, first half):
+  - An action's result lists its heals (`ActionResult.Heals`): potency after the caster's and the target's healing modifiers, and whose stats it runs on. Benediction heals to full, Essential Dignity grows with what its target is missing, Horoscope's second press heals its holders, and Microcosmos returns half the damage taken under Macrocosmos.
+  - Direct heals for the four healers, and Clemency, Equilibrium, Second Wind, Curing Waltz and Vercure.
+  - `Healing.RegenTick`: every regen the party holds, per member, for the server's 3s tick.
+  - New statuses: the regens (Regen, Medica II/III, Aspected Benefic/Helios, Helios Conjunction, Opposition, Wheel of Fortune, Kerakeia, Physis II, Whispering Dawn, Seraphism, Equilibrium, Aurora), Asylum, Divine Benison, Aquaveil, Intersection, Eukrasian Diagnosis, Haima, Taurochole, Krasis and Autophysis.
+  - Pneuma's heal is its follow-up action (27524). A circle aimed at a party member is centred on them (Cure III).
+  - The trace test now checks who is healed: for every traced action the rules heal with, the resolver heals exactly the targets the server's heal entries name.
+
 ### Fixed
 
 - **Astrologian follow-ups in RuleSim.Actions:**

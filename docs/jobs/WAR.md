@@ -23,7 +23,7 @@ _✅ works · ⚠️ partial · ❌ not simulated · ➖ nothing to simulate (pu
 | Infuriate | 52 | ✅ | +50 Beast + Nascent Chaos; drives Fell Cleave→Inner Chaos / Decimate→Chaotic Cyclone swap. |
 | Fell Cleave | 3549 | ✅ | Spends 50 Beast; consumes Inner Release stk. |
 | Raw Intuition → Bloodwhetting | 3551 / 25751 | ➖ | Mitigation. |
-| Equilibrium | 3552 | ➖ | Self heal/HoT. |
+| Equilibrium | 3552 | ✅ | Heals 1200 + regen (2681). |
 | Decimate | 3550 | ✅ | Spends 50 Beast; consumes Inner Release stk. |
 | Onslaught | 7386 | ➖ | Gap-closer, charges native. |
 | Upheaval | 7387 | ➖ | |

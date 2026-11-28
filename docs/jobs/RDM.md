@@ -22,7 +22,7 @@ _✅ works · ⚠️ partial · ❌ not simulated · ➖ nothing to simulate (pu
 | Redoublement | 7516 | ➖ | Linear combo; Enchanted swap native off gauge. |
 | Acceleration | 7518 | ✅ | Grants Acceleration + Grand Impact Ready. |
 | Moulinet | 7513 | ➖ | Enchanted swap native off gauge. |
-| Vercure | 7514 | ➖ | Heal. |
+| Vercure | 7514 | ✅ | Heals 500. |
 | Contre Sixte | 7519 | ➖ | |
 | Embolden | 7520 | ✅ | Grants Embolden + Thorned Flourish. |
 | Manafication | 7521 | ✅ | Grants Magicked Swordplay (3) + Prefulgence Ready + range buff. |

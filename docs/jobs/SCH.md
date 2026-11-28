@@ -11,16 +11,16 @@ _✅ works · ⚠️ partial · ❌ not simulated · ➖ nothing to simulate (pu
 | Summon Eos | 17215 | ➖ | pet not modelled |
 | Resurrection | — | ➖ | |
 | Whispering Dawn | — | ➖ | pet order |
-| Adloquium | 185 | ➖ | Recitation consumer handled via clear list |
-| Succor / Concitation | 37013 | ➖ | Recitation consumer handled |
+| Adloquium | 185 | ✅ | Heals 300 + Galvanize x1.5. |
+| Succor / Concitation | 37013 | ✅ | Heals 200 + Galvanize. |
 | Ruin II | — | ➖ | |
 | Fey Illumination | — | ➖ | pet order |
 | Aetherflow | 166 | ✅ | +3 Aetherflow |
 | Energy Drain | 167 | ⚠️ | Aetherflow spend handled; +10 Faerie gauge not modelled |
-| Lustrate | 189 | ⚠️ | +10 Faerie gauge not modelled |
+| Lustrate | 189 | ✅ | +10 Faerie gauge not modelled Heals 600. |
 | Art of War / II | 16539/25866 | ➖ | AoE damage |
 | Sacred Soil | 188 | ⚠️ | +10 Faerie gauge not modelled |
-| Indomitability | 3583 | ⚠️ | +10 Faerie gauge not modelled |
+| Indomitability | 3583 | ✅ | +10 Faerie gauge not modelled Heals 400. |
 | Deployment Tactics | 3585 | ➖ | |
 | Emergency Tactics | 3586 / 37037 | ❌ | self-status 792 (15s) not granted |
 | Dissipation | 3587 | ⚠️ | +3 Aetherflow handled; Dissipation self-status 791 (30s) missing |
@@ -29,7 +29,7 @@ _✅ works · ⚠️ partial · ❌ not simulated · ➖ nothing to simulate (pu
 | Aetherpact | 7437 | ➖ | Faerie/pet not modelled |
 | Dissolve Union | — | ➖ | |
 | Recitation | 16542 | ✅ | Recitation (1896), free-cast gate for Adlo/Conci/Indom/Excog |
-| Fey Blessing | 16543 | ➖ | pet order |
+| Fey Blessing | 16543 | ✅ | Heals 320 within 20y. |
 | Summon Seraph | 16545 | ➖ | pet-state not modelled |
 | Consolation | — | ➖ | Seraph order |
 | Protraction | 25867 | ❌ | self/ally status 2710 (10s) not granted |

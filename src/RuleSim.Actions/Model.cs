@@ -79,6 +79,9 @@ public interface IActor
     Vector3 Position { get; }
     float HitboxRadius { get; }
     IReadOnlyList<StatusView> Statuses { get; }
+
+    // HP as a share of max, for heals that grow with what's missing; 1 where HP isn't tracked.
+    float HpFraction => 1f;
 }
 
 public interface IWorld

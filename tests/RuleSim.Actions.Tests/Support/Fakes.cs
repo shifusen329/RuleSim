@@ -47,6 +47,7 @@ internal sealed class FakeActor(ulong id, Job job = Job.None) : IActor
     public bool IsAlive { get; set; } = true;
     public Vector3 Position { get; set; }
     public float HitboxRadius { get; set; } = 0.5f;
+    public float HpFraction { get; set; } = 1f;
     public List<StatusView> StatusList { get; } = [];
     public IReadOnlyList<StatusView> Statuses => StatusList;
 

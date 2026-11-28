@@ -91,6 +91,72 @@ internal sealed class TargetUpgradeEffect(ushort from, ushort to, float duration
     }
 }
 
+// Restores HP on the action's friendly recipients.
+internal sealed class HealEffect(float potency) : IEffect
+{
+    public void Apply(ResolveContext ctx)
+    {
+        foreach (var member in Targets.Friendly(ctx)) ctx.Heal(member, potency);
+    }
+}
+
+// Restores HP on every party member within `range` of the caster, for an action whose row only
+// targets the caster (a fairy's heals).
+internal sealed class PartyHealEffect(float potency, float range) : IEffect
+{
+    public void Apply(ResolveContext ctx)
+    {
+        foreach (var member in Targets.PartyAround(ctx, range)) ctx.Heal(member, potency);
+    }
+}
+
+// All of the recipient's HP (Benediction).
+internal sealed class HealToFullEffect : IEffect
+{
+    public void Apply(ResolveContext ctx)
+    {
+        foreach (var member in Targets.Friendly(ctx)) ctx.HealToFull(member);
+    }
+}
+
+// More the lower the recipient is: `full` at full HP, rising evenly to `low` at 30% and under
+// (Essential Dignity).
+internal sealed class HealByMissingHpEffect(float full, float low) : IEffect
+{
+    private const float LowHp = 0.3f;
+
+    public void Apply(ResolveContext ctx)
+    {
+        foreach (var member in Targets.Friendly(ctx))
+        {
+            var missing = Math.Clamp((1f - member.HpFraction) / (1f - LowHp), 0f, 1f);
+            ctx.Heal(member, full + (low - full) * missing);
+        }
+    }
+}
+
+// Restores HP on the recipients who held `status` as the action began (Horoscope's second press).
+internal sealed class HealHoldersEffect(ushort status, float potency) : IEffect
+{
+    public void Apply(ResolveContext ctx)
+    {
+        foreach (var member in Targets.Friendly(ctx))
+            if (member.Statuses.Any(s => s.Id == status)) ctx.Heal(member, potency);
+    }
+}
+
+// `potency`, plus `share` of the damage each recipient took since it gained `status`, which
+// lasts `granted` seconds (Microcosmos).
+internal sealed class HealDamageTakenEffect(ushort status, float granted, float potency, float share) : IEffect
+{
+    public void Apply(ResolveContext ctx)
+    {
+        foreach (var member in Targets.Friendly(ctx))
+            if (member.Statuses.FirstOrDefault(s => s.Id == status) is { Id: not 0 } held)
+                ctx.Heal(member, potency, share, MathF.Max(0f, granted - held.Remaining));
+    }
+}
+
 // Adds `seconds` to a status the caster holds, up to `cap` (Surging Tempest); grantIfMissing
 // starts it at `seconds` when the caster has none.
 internal sealed class ExtendEffect(ushort status, float seconds, float cap, bool grantIfMissing) : IEffect

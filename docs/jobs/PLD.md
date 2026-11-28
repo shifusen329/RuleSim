@@ -24,7 +24,7 @@ _✅ works · ⚠️ partial · ❌ not simulated · ➖ nothing to simulate (pu
 | Bulwark | 22 | ➖ | Mitigation. |
 | Goring Blade | 3538 | ✅ | Consumes Goring Blade Ready (3847). |
 | Divine Veil | 3540 | ➖ | Party barrier + heal. |
-| Clemency | 3541 | ➖ | Heal. |
+| Clemency | 3541 | ✅ | Heals 1000. |
 | Royal Authority | 3539 | ✅ | Atonement Ready (1902) + Divine Might (2673), Combo-gated on Riot Blade→Royal Authority. |
 | Intervention | 7382 | ✅ | Spends 50 Oath (generic cost pass). |
 | Holy Spirit | 7384 | ⚠️ | Consumes Divine Might and a Requiescat stack in one cast; should consume Divine Might alone. |

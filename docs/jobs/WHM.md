@@ -6,40 +6,40 @@ _✅ works · ⚠️ partial · ❌ not simulated · ➖ nothing to simulate (pu
 | Action | ID | Status | Note |
 |--------|----|:------:|------|
 | Stone → … → Glare | 119 | ➖ | |
-| Cure | 120 | ✅ | 15% chance to grant Freecure (155, 15s). |
+| Cure | 120 | ✅ | 15% chance to grant Freecure (155, 15s). Heals 500. |
 | Aero → Dia | 121 | ➖ | |
-| Medica | 124 | ➖ | |
+| Medica | 124 | ✅ | Heals 400. |
 | Raise | 125 | ➖ | |
 | Stone II | 127 | ➖ | |
-| Cure II | 135 | ✅ | Consumes Freecure (155). |
+| Cure II | 135 | ✅ | Consumes Freecure (155). Heals 800. |
 | Presence of Mind | 136 | ✅ | Grants haste (157, 15s) + Sacred Sight (3879, 3 stk, 30s). |
-| Regen | 137 | ➖ | |
-| Cure III | 131 | ➖ | |
+| Regen | 137 | ✅ | Regen (158), 250 a tick. |
+| Cure III | 131 | ✅ | Heals 600 around its target. |
 | Aetherial Shift | 37008 | ➖ | |
 | Holy | 139 | ➖ | Stun is on the enemy. |
 | Aero II | 132 | ➖ | |
-| Medica II | 133 | ➖ | |
-| Benediction | 140 | ➖ | |
-| Afflatus Solace | 16531 | ✅ | −1 Lily (cost 57), +1 Blood Lily. |
-| Asylum | 3569 | ➖ | |
+| Medica II | 133 | ✅ | Heals 250 + Medica II regen (150). |
+| Benediction | 140 | ✅ | Heals to full. |
+| Afflatus Solace | 16531 | ✅ | −1 Lily (cost 57), +1 Blood Lily. Heals 800; +1 Blood Lily. |
+| Asylum | 3569 | ✅ | Asylum (1911) on the caster; its zone gives 1912: 100 a tick and +10% heals received. Placed at the caster. |
 | Stone III | 3568 | ➖ | |
-| Assize | 3571 | ➖ | MP restore not modelled. |
+| Assize | 3571 | ✅ | Heals 400. |
 | Thin Air | 7430 | ➖ | MP not simulated. |
-| Tetragrammaton | 3570 | ➖ | |
+| Tetragrammaton | 3570 | ✅ | Heals 700. |
 | Stone IV | 7431 | ➖ | |
-| Divine Benison | 7432 | ➖ | |
+| Divine Benison | 7432 | ✅ | Divine Benison barrier (1218). |
 | Plenary Indulgence | 7433 | ➖ | Party status, no self-gate. |
 | Dia | 16532 | ➖ | |
 | Glare | 16533 | ➖ | |
 | Afflatus Misery | 16535 | ✅ | −3 Blood Lily (cost 56); full-bloom gate reads the gauge. |
-| Afflatus Rapture | 16534 | ✅ | −1 Lily (cost 57), +1 Blood Lily. |
+| Afflatus Rapture | 16534 | ✅ | −1 Lily (cost 57), +1 Blood Lily. Heals 400; +1 Blood Lily. |
 | Temperance | 16536 | ✅ | Grants Divine Grace (3881, 30s). |
 | Glare III | 25859 | ➖ | |
 | Holy III | 25860 | ➖ | Stun is on the enemy. |
-| Aquaveil | 25861 | ➖ | |
+| Aquaveil | 25861 | ✅ | Aquaveil (2708), 15%. |
 | Liturgy of the Bell | 25862 | ➖ | |
 | Glare IV | 37009 | ✅ | Consumes 1 Sacred Sight (3879) per cast. |
-| Medica III | 37010 | ➖ | |
+| Medica III | 37010 | ✅ | Heals 250 + Medica III regen (3880). |
 | Divine Caress | 37011 | ✅ | Consumes Divine Grace (3881). |
 
 ## Traits

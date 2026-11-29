@@ -1649,7 +1649,7 @@ E2E("PLD examples embedded", new[] { "PLD_ST", "PLD_AoE", "DMU_Mit_PLD" }.All(n 
         });
         double OathFreeAt(int mm, int ue, int oath) => Eval("oathFree", new()
         {
-            ["oathFree"] = pd["oathFree"], ["oathTransition"] = pd["oathTransition"].Replace("castsSeen(MysteryMagic)", "mmN").Replace("castsSeen(UltimateEmbrace)", "ueN"),
+            ["oathFree"] = pd["oathFree"], ["oathHold"] = "0", ["oathTransition"] = pd["oathTransition"].Replace("castsSeen(MysteryMagic)", "mmN").Replace("castsSeen(UltimateEmbrace)", "ueN"),
             ["optFreeOath"] = "1", ["oathOpener"] = "0", ["oathSoon"] = "0", ["mmN"] = $"{mm}", ["ueN"] = $"{ue}", ["oath"] = $"{oath}"
         });
         var shB = planRules.IndexOf(R(planRules, "Holy Sheltron (buster)")); var ivB = planRules.IndexOf(R(planRules, "Intervention (other tank's buster)"));
@@ -1660,21 +1660,26 @@ E2E("PLD examples embedded", new[] { "PLD_ST", "PLD_AoE", "DMU_Mit_PLD" }.All(n 
             && UeCo("2.0", 50, 0) == 0 && UeCo("2.0", 50, 1) == 1 && shB < ivB
             && 4.7 - 4.2 + 0.8 + 4 >= 5.0 && 4.7 - 0.6 + 0.8 <= 5.0, pd["ueCoTank"]);
         // 2026-11-28 (user: "Make sure the MT positions have mitigations properly configured"; the user's first Paladin MT
-        // pulls): no spare-Oath Intervention while its 10 s recast would block a planned one (as MT, the second Mystery Magic
-        // to Hyperdrive #1; either slot, the first Wings to Ultimate Embrace #2's bar); Light of Judgment #2's MT Reprisal from
-        // 1.0 s (the invulnerability takes the weave from 4.0 s) and its Veil to 4.8 s, at once from 3.6 s.
-        double CoSoon(int ot, int mm, int loj, double sLoj, int wings, int ue, int ueCasting) => Eval("coTankSoon", new()
+        // pulls) and 2026-11-29 ("fix the double sheltron for the first hyperdrive"): no spare-Oath Holy Sheltron or
+        // Intervention, even at 100 Oath, from the second Mystery Magic to Hyperdrive #1's end and from the first Wings to
+        // Ultimate Embrace #2's bar (oathHold), in either slot; Light of Judgment #2's MT Reprisal from 1.0 s (the
+        // invulnerability takes the weave from 4.0 s) and its Veil to 4.8 s, at once from 3.6 s.
+        double Hold(int mm, int loj, double sLoj, int wings, int ue, int ueCasting) => Eval("oathHold", new()
         {
-            ["coTankSoon"] = pd["coTankSoon"].Replace("castsSeen(MysteryMagic)", "cMM").Replace("castsSeen(LightOfJudgment)", "cL").Replace("sinceCast(LightOfJudgment)", "sL")
+            ["oathHold"] = pd["oathHold"].Replace("castsSeen(MysteryMagic)", "cMM").Replace("castsSeen(LightOfJudgment)", "cL").Replace("sinceCast(LightOfJudgment)", "sL")
                 .Replace("castsSeen(WingsOfDestruction)", "cW").Replace("castsSeen(UltimateEmbrace)", "cU").Replace("enemyCast(UltimateEmbrace)", "uC"),
-            ["ot"] = $"{ot}", ["cMM"] = $"{mm}", ["cL"] = $"{loj}", ["sL"] = $"{sLoj}", ["cW"] = $"{wings}", ["cU"] = $"{ue}", ["uC"] = $"{ueCasting}"
+            ["cMM"] = $"{mm}", ["cL"] = $"{loj}", ["sL"] = $"{sLoj}", ["cW"] = $"{wings}", ["cU"] = $"{ue}", ["uC"] = $"{ueCasting}"
         });
-        var spareIv = R(planRules, "Intervention (Oath gauge, the tank Kefka is on)");
-        E2E("DMU_Mit_PLD: no spare-Oath Intervention while its recast would block Hyperdrive #1's (as MT) or Ultimate Embrace #2's",
-            Prop<string>(spareIv, "WhenSource").EndsWith("&& !coTankSoon")
-            && CoSoon(0, 2, 0, 999, 0, 0, 0) == 1 && CoSoon(0, 2, 1, 3.5, 0, 0, 0) == 1 && CoSoon(0, 2, 1, 11, 0, 0, 0) == 0 && CoSoon(1, 2, 0, 999, 0, 0, 0) == 0
-            && CoSoon(0, 1, 0, 999, 0, 0, 0) == 0 && CoSoon(1, 3, 3, 30, 1, 1, 0) == 1 && CoSoon(0, 3, 3, 40, 2, 2, 1) == 1 && CoSoon(0, 3, 3, 50, 2, 2, 0) == 0,
-            pd["coTankSoon"]);
+        double SpareAt100(int hold) => Eval("oathFree", new()
+        {
+            ["oathFree"] = pd["oathFree"], ["oathHold"] = $"{hold}", ["optFreeOath"] = "1", ["oathOpener"] = "0", ["oathTransition"] = "0", ["oathSoon"] = "1", ["oath"] = "100"
+        });
+        E2E("DMU_Mit_PLD: no spare-Oath Holy Sheltron or Intervention, even at 100 Oath, from Mystery Magic #2 to Hyperdrive #1's end or from Wings #1 to Ultimate Embrace #2",
+            pd["oathFree"].Contains("&& !oathHold &&") && !pd.ContainsKey("coTankSoon")
+            && SpareAt100(1) == 0 && SpareAt100(0) == 1
+            && Hold(2, 0, 999, 0, 0, 0) == 1 && Hold(2, 1, 3.5, 0, 0, 0) == 1 && Hold(2, 1, 10.9, 0, 0, 0) == 1 && Hold(2, 1, 11, 0, 0, 0) == 0
+            && Hold(1, 0, 999, 0, 0, 0) == 0 && Hold(3, 2, 5, 0, 0, 0) == 0 && Hold(3, 3, 30, 1, 1, 0) == 1 && Hold(3, 3, 40, 2, 2, 1) == 1 && Hold(3, 3, 50, 2, 2, 0) == 0,
+            pd["oathHold"]);
         var veilLast = R(planRules, "Divine Veil (Light of Judgment #2, MT, last chance)");
         E2E("DMU_Mit_PLD: Light of Judgment #2 as MT: Reprisal from 1.0 s, the Veil to 4.8 s and at once from 3.6 s",
             pd["mtLoj2Rep"] == "castsSeen(LightOfJudgment) == 2 && enemyCastIn(LightOfJudgment) < 4.0 && enemyCastIn(LightOfJudgment) > 0.4"

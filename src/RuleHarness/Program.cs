@@ -1517,10 +1517,10 @@ E2E("PLD examples embedded", new[] { "PLD_ST", "PLD_AoE", "DMU_Mit_PLD" }.All(n 
     // Hallowed Ground (2026-11-15): only the plan's one rule, behind optHallowedGround (default 0), as Superbolide is.
     // Passage of Arms (2026-11-26, user: "Time passage of arms before Light of Judgement 2 as OT"): only the plan's two
     // Light of Judgment #2 rules, behind optLoj2Passage.
-    E2E("PLD files never press Cover, Provoke or Shirk; Hallowed Ground only in DMU_Mit_PLD behind optHallowedGround, Passage of Arms only there for Light of Judgment #2 (loj2Passage)",
+    E2E("PLD files never press Cover, Provoke or Shirk; Hallowed Ground only in DMU_Mit_PLD behind optHallowedGround, Passage of Arms only there for the Light of Judgment windows (loj1Passage, loj2Passage, loj3Passage)",
         new[] { "PLD_ST.json", "PLD_AoE.json", "DMU_Mit_PLD.json" }.All(f => RuleList(Rules(f)).All(r => !manual.Contains(Prop<uint>(r, "ActionId"))
             || f == "DMU_Mit_PLD.json" && Prop<uint>(r, "ActionId") == 30 && Prop<string>(r, "WhenSource") == "hgWhen && noHg"
-            || f == "DMU_Mit_PLD.json" && Prop<uint>(r, "ActionId") == 7385 && (Prop<string>(r, "WhenSource").StartsWith("loj2Passage") || Prop<string>(r, "WhenSource").StartsWith("loj3Passage"))))
+            || f == "DMU_Mit_PLD.json" && Prop<uint>(r, "ActionId") == 7385 && (Prop<string>(r, "WhenSource").StartsWith("loj1Passage") || Prop<string>(r, "WhenSource").StartsWith("loj2Passage") || Prop<string>(r, "WhenSource").StartsWith("loj3Passage"))))
         && File.ReadAllText(Path.Combine(examples, "DMU_Mit_PLD.json")).Contains("\"hgWhen\": \"optHallowedGround && ("));
     // Bulwark (22) on the tankbusters (the user's request, 2026-10-22): the DMU plan's busters and the marker elsewhere.
     E2E("DMU_Mit_PLD presses Bulwark on the busters", Prop<uint>(R(planRules, "Bulwark (buster)"), "ActionId") == 22);
@@ -1567,7 +1567,7 @@ E2E("PLD examples embedded", new[] { "PLD_ST", "PLD_AoE", "DMU_Mit_PLD" }.All(n 
             && Prop<uint>(iwOff, "ActionId") == 28 && Prop<bool>(iwOff, "Hook") && !Prop<bool>(iwOff, "Weave") && Prop<string>(iwOff, "WhenSource") == "stanceOff && buff(IronWill)"
             && Prop<uint>(iwOn, "ActionId") == 28 && Prop<bool>(iwOn, "Weave") && Prop<string>(iwOn, "WhenSource") == "stanceOn && !buff(IronWill)"
             && planRules.IndexOf(iwOff) == 1 && planRules.IndexOf(iwOn) == 2
-            && planRules.Where(r => r != iwOff && Prop<string>(r, "Name") is not ("Sprint (Wings of Destruction bait, last chance)" or "Passage of Arms (Light of Judgment #2, OT, last chance)" or "Passage of Arms (Phase 2 Light of Judgment, last chance)" or "Divine Veil (Light of Judgment #2, MT, last chance)")).All(r => Prop<bool>(r, "Weave")));
+            && planRules.Where(r => r != iwOff && Prop<string>(r, "Name") is not ("Sprint (Wings of Destruction bait, last chance)" or "Passage of Arms (Light of Judgment #2, OT, last chance)" or "Passage of Arms (Phase 2 Light of Judgment, last chance)" or "Divine Veil (Light of Judgment #2, MT, last chance)" or "Passage of Arms (Light of Judgment #1, MT, last chance)")).All(r => Prop<bool>(r, "Weave")));
         // 2026-11-26 (user: "add the sprint timing for the end of p2"): the Gunbreaker plan's Wings of Destruction Sprint.
         var spW = R(planRules, "Sprint (Wings of Destruction bait)");
         var spL = R(planRules, "Sprint (Wings of Destruction bait, last chance)");
@@ -1610,6 +1610,21 @@ E2E("PLD examples embedded", new[] { "PLD_ST", "PLD_AoE", "DMU_Mit_PLD" }.All(n 
             && Prop<uint>(poaL, "ActionId") == 7385 && !Prop<bool>(poaL, "Weave") && Prop<string>(poaL, "WhenSource") == "loj2Passage && sinceCast(LightOfJudgment) >= 3.4"
             && PoaWin(1.4, 1, 2) == 0 && PoaWin(1.5, 1, 2) == 1 && PoaWin(3.9, 1, 2) == 1 && PoaWin(4.0, 1, 2) == 0 && 3.9 + 0.7 <= 5.0
             && PoaWin(2.5, 0, 2) == 0 && PoaWin(2.5, 1, 1) == 0 && PoaWin(2.5, 1, 3) == 0 && PoaWin(2.5, 1, 2, opt: 0) == 0);
+        // 2026-11-29 (user: "Passage of arms on Light of Judgement 1 for MT PLD"): the second one's window on the first, as MT
+        // (516 MT presses by 32 Paladins since Oct 1: by +4.4 Arms Up on a median 62% of the players hit, later on none).
+        double Poa1(double t, int ot, int loj, int opt = 1) => Eval("loj1Passage", new()
+        {
+            ["loj1Passage"] = pd["loj1Passage"].Replace("castsSeen(LightOfJudgment)", "lojN").Replace("enemyCast(LightOfJudgment)", "lojCasting").Replace("sinceCast(LightOfJudgment)", "lojT"),
+            ["optLoj1Passage"] = $"{opt}", ["ot"] = $"{ot}", ["lojN"] = $"{loj}", ["lojCasting"] = t < 4.7 ? "1" : "0", ["lojT"] = $"{t}"
+        });
+        var poa1W = R(planRules, "Passage of Arms (Light of Judgment #1, MT)");
+        var poa1L = R(planRules, "Passage of Arms (Light of Judgment #1, MT, last chance)");
+        E2E("DMU_Mit_PLD: Passage of Arms for Light of Judgment #1 as MT (optLoj1Passage, on): woven 1.5-4.0 s into the cast, at once from 3.4 s; not as OT or at #2; before the MT's Reprisal",
+            pd["optLoj1Passage"] == "1" && pd["loj1Passage"] == pd["loj2Passage"].Replace("optLoj2Passage && ot && ", "optLoj1Passage && !ot && ").Replace("castsSeen(LightOfJudgment) == 2", "castsSeen(LightOfJudgment) == 1")
+            && Prop<uint>(poa1W, "ActionId") == 7385 && Prop<bool>(poa1W, "Weave") && Prop<string>(poa1W, "WhenSource") == "loj1Passage"
+            && Prop<uint>(poa1L, "ActionId") == 7385 && !Prop<bool>(poa1L, "Weave") && Prop<string>(poa1L, "WhenSource") == "loj1Passage && sinceCast(LightOfJudgment) >= 3.4"
+            && Poa1(1.4, 0, 1) == 0 && Poa1(1.5, 0, 1) == 1 && Poa1(3.9, 0, 1) == 1 && Poa1(4.0, 0, 1) == 0 && Poa1(2.5, 1, 1) == 0 && Poa1(2.5, 0, 2) == 0 && Poa1(2.5, 0, 1, opt: 0) == 0
+            && planRules.IndexOf(poa1L) < planRules.IndexOf(R(planRules, "Reprisal (plan)")));
         // 2026-11-27 (user: "weave in another Passage of Arms before the last Judgement of Light at the start of Trines in P2
         // right before the P3 cutscene"): Phase 2's Light of Judgment (the third; Trine 13 s later), the same window, either slot.
         var poa3W = R(planRules, "Passage of Arms (Phase 2 Light of Judgment)");
@@ -1668,9 +1683,9 @@ E2E("PLD examples embedded", new[] { "PLD_ST", "PLD_AoE", "DMU_Mit_PLD" }.All(n 
             && Prop<uint>(veilLast, "ActionId") == 3540 && !Prop<bool>(veilLast, "Weave") && Prop<string>(veilLast, "WhenSource") == "optSheetMit && !ot && mtLoj2Last && partyWith(1604) == 0"
             && planRules.IndexOf(veilLast) == planRules.IndexOf(R(planRules, "Divine Veil (plan)")) + 1);
         var popts = ((IEnumerable)Prop<object>(plan, "Options")).Cast<object>().ToList();
-        E2E("DMU_Mit_PLD.json: every option labelled with help (13 since 2026-11-28: optOtStance, optMtStance, optUe1Holmgang, optWingsSprint, optLoj2Passage, optLoj3Passage)", popts.Count == 13 && popts.All(o => !string.IsNullOrEmpty(Prop<string>(o, "Help")) && Prop<string>(o, "Label") != Prop<string>(o, "Name")),
+        E2E("DMU_Mit_PLD.json: every option labelled with help (14 since 2026-11-29: optOtStance, optMtStance, optUe1Holmgang, optWingsSprint, optLoj1Passage, optLoj2Passage, optLoj3Passage)", popts.Count == 14 && popts.All(o => !string.IsNullOrEmpty(Prop<string>(o, "Help")) && Prop<string>(o, "Label") != Prop<string>(o, "Name")),
             string.Join(", ", popts.Select(o => Prop<string>(o, "Name"))));
-        foreach (var o in new[] { "optOtStance", "optUe1Holmgang", "optWingsSprint", "optLoj2Passage", "optLoj3Passage" })
+        foreach (var o in new[] { "optOtStance", "optUe1Holmgang", "optWingsSprint", "optLoj1Passage", "optLoj2Passage", "optLoj3Passage" })
         {
             var on = withOptions.Invoke(null, [planText, planPath, new Dictionary<string, string> { ["optTankSlot"] = "2", [o] = o == "optUe1Holmgang" ? "1" : "0" }])!;
             E2E($"DMU_Mit_PLD compiles as OT with {o} flipped", Errors(on).Count == 0, string.Join(" | ", Errors(on)));

@@ -967,6 +967,27 @@ E2E("RDM examples embedded", new[] { "RDM_ST", "RDM_AoE" }.All(n => wrath.GetMan
         // the 90 s recast between the tight pairs: Black Hole Earthquakes -> Knock Down's first hit (93.2 s later), Celestriad ->
         // Forsaken hits 1-4 (85.9 s later)
         && 5.3 + 90 <= 93.2 + 4.4 && 1.5 + 90 <= 85.9 + 9.3);
+    // 2026-11-28 (user: "Make sure the MT positions have mitigations properly configured"): each tank plan turns its stance on as
+    // MT whenever it is off (optMtStance, on; woven), and the MT's Light of Judgment #2 Reprisal goes from 1.0 s in all three (the
+    // invulnerability takes the weave from 4.0 s); the Warrior's Shake It Off there to 4.8 s, at once from 3.6 s, as the Veil.
+    foreach (var (f, name, id, buff) in new[] { ("DMU_Mit_PLD.json", "Iron Will (MT)", 28u, "IronWill"), ("DMU_Mit_GNB.json", "Royal Guard (MT)", 16142u, "RoyalGuard"),
+                 ("DMU_Mit_WAR.json", "Defiance (MT)", 48u, "Defiance") })
+    {
+        var rs = RuleList(Rules(f)); var ds = Defines(f);
+        var mtSt = rs.Single(r => Prop<string>(r, "Name") == name);
+        E2E($"{f}: {name} whenever it is off (optMtStance, on), woven; the MT's Light of Judgment #2 Reprisal from 1.0 s",
+            ds["optMtStance"] == "1" && ds["mtStance"] == "optMtStance && !ot" && Prop<uint>(mtSt, "ActionId") == id && Prop<bool>(mtSt, "Weave")
+            && Prop<string>(mtSt, "WhenSource") == $"mtStance && !buff({buff})"
+            && ds["mtLoj2Rep"] == "castsSeen(LightOfJudgment) == 2 && enemyCastIn(LightOfJudgment) < 4.0 && enemyCastIn(LightOfJudgment) > 0.4");
+    }
+    {
+        var wr = RuleList(Rules("DMU_Mit_WAR.json")); var wd2 = Defines("DMU_Mit_WAR.json");
+        var sioLast = wr.Single(r => Prop<string>(r, "Name") == "Shake It Off (Light of Judgment #2, MT, last chance)");
+        E2E("DMU_Mit_WAR: Light of Judgment #2 as MT: Shake It Off to 4.8 s and at once from 3.6 s (as the Paladin's Veil)",
+            wd2["mtLoj2Sio"].EndsWith("enemyCastIn(LightOfJudgment) > 0.2") && wd2["mtLoj2Last"] == Defines("DMU_Mit_PLD.json")["mtLoj2Last"]
+            && Prop<uint>(sioLast, "ActionId") == 7388 && !Prop<bool>(sioLast, "Weave") && Prop<string>(sioLast, "WhenSource") == "optSheetMit && !ot && mtLoj2Last && !noHeal && !dispellable"
+            && wr.IndexOf(sioLast) == wr.IndexOf(wr.Single(r => Prop<string>(r, "Name") == "Shake It Off (plan)")) + 1);
+    }
 }
 
 // ---- Reaper: two modes ----
@@ -1155,8 +1176,10 @@ E2E("GNB examples embedded", new[] { "GNB_ST", "GNB_AoE", "DMU_Mit_GNB" }.All(n 
             && !System.Text.RegularExpressions.Regex.IsMatch(gd["bigWin"] + gd["nebulaBig"] + gd["twentyBig"] + gd["auroraWin"] + gd["hocWhen"], @"\bue1Win\b|\bueCast\b")
             && gd["hocWhen"].Contains("|| ueCastMine ||") && UeCast(1, 1) == 0 && UeCast(1, 2) == 1 && UeCast(0, 1) == 1,
             $"{Ue(1, 1, 1)} {UeCast(1, 1)} {UeCast(1, 2)}");
-        E2E("DMU_Mit_PLD: Hallowed Ground (optHallowedGround, off by default) first: Hyperdrive #2 as MT, Revolting Ruin III #2 as OT, Thunder III #5 and Orchestra #2 in either slot",
-            pd["optHallowedGround"] == "0" && Prop<string>(prs[0], "Name") == "Hallowed Ground (invulnerability busters)" && Src(prs[0]) == "hgWhen && noHg" && Id(prs[0]) == 30
+        // On by default since 2026-11-28 (user: "Make sure the MT positions have mitigations properly configured"): as MT,
+        // Hyperdrive #2's three hits are 85-90% of HP each and nothing else is spent on them.
+        E2E("DMU_Mit_PLD: Hallowed Ground (optHallowedGround, on by default) first: Hyperdrive #2 as MT, Revolting Ruin III #2 as OT, Thunder III #5 and Orchestra #2 in either slot",
+            pd["optHallowedGround"] == "1" && Prop<string>(prs[0], "Name") == "Hallowed Ground (invulnerability busters)" && Src(prs[0]) == "hgWhen && noHg" && Id(prs[0]) == 30
             && pd["hgWhen"].Contains("hdMine && castsSeen(LightOfJudgment) == 2") && pd["hgWhen"].Contains("ot && castsSeen(RevoltingRuinIII) == 2")
             && pd["hgWhen"].Contains("castsSeen(ThunderIII) == 5") && pd["hgWhen"].Contains("castsSeen(MaddeningOrchestra) == 2"));
         E2E("DMU_Mit_PLD: Thunder III #3/#5 get no other mitigation; Bulwark on Wings #2 in either slot; Holy Sheltron on Ultimate Embrace #2, not Wings #2",
@@ -1383,8 +1406,8 @@ E2E("GNB examples embedded", new[] { "GNB_ST", "GNB_AoE", "DMU_Mit_GNB" }.All(n 
         && planRules.IndexOf(aurora) > planRules.IndexOf(R(planRules, "Reprisal (plan)")) && Src(aurora).Contains("stackDone") && Src(aurora).Contains("bigMit")
         && aurora.GetType().GetProperty("TargetSource")!.GetValue(aurora)?.ToString() == "self");
     var bolide = planRules.Single(r => Id(r) == 16152);
-    E2E("DMU_Mit_GNB: Superbolide only with optSuperbolide (default 0), first rule", planRules.IndexOf(bolide) == 0 && Src(bolide).Contains("bolideWhen")
-        && planText.Contains("\"optSuperbolide\": \"0\"") && planText.Contains("\"bolideWhen\": \"optSuperbolide &&"));
+    E2E("DMU_Mit_GNB: Superbolide only with optSuperbolide (default 1 since 2026-11-28), first rule", planRules.IndexOf(bolide) == 0 && Src(bolide).Contains("bolideWhen")
+        && planText.Contains("\"optSuperbolide\": \"1\"") && planText.Contains("\"bolideWhen\": \"optSuperbolide &&"));
     object Opt(object loaded, string name) => ((IEnumerable)Prop<object>(loaded, "Options")).Cast<object>().First(o => Prop<string>(o, "Name") == name);
     var slot = Opt(plan, "optTankSlot");
     E2E("DMU_Mit_GNB option optTankSlot = 1 (MT), labelled, 2 choices", Prop<string>(slot, "Value") == "1" && Prop<string>(slot, "Label") == "Tank slot"
@@ -1403,7 +1426,8 @@ E2E("GNB examples embedded", new[] { "GNB_ST", "GNB_AoE", "DMU_Mit_GNB" }.All(n 
         E2E($"DMU_Mit_GNB compiles with optSuperbolide = 1, optTankSlot = {slotValue}", Errors(sb).Count == 0, string.Join(" | ", Errors(sb)));
     }
     // 12 since 2026-11-24: optOtStance (Royal Guard as OT) and optUe1Holmgang (Ultimate Embrace #1 alone for a Warrior MT).
-    E2E("DMU_Mit_GNB.json: every option labelled with help", opts.Count == 12 && opts.All(o => !string.IsNullOrEmpty(Prop<string>(o, "Help")) && Prop<string>(o, "Label") != Prop<string>(o, "Name")),
+    // 13 since 2026-11-28: optMtStance (Royal Guard on as MT).
+    E2E("DMU_Mit_GNB.json: every option labelled with help", opts.Count == 13 && opts.All(o => !string.IsNullOrEmpty(Prop<string>(o, "Help")) && Prop<string>(o, "Label") != Prop<string>(o, "Name")),
         string.Join(", ", opts.Select(o => Prop<string>(o, "Name"))));
 }
 
@@ -1543,7 +1567,7 @@ E2E("PLD examples embedded", new[] { "PLD_ST", "PLD_AoE", "DMU_Mit_PLD" }.All(n 
             && Prop<uint>(iwOff, "ActionId") == 28 && Prop<bool>(iwOff, "Hook") && !Prop<bool>(iwOff, "Weave") && Prop<string>(iwOff, "WhenSource") == "stanceOff && buff(IronWill)"
             && Prop<uint>(iwOn, "ActionId") == 28 && Prop<bool>(iwOn, "Weave") && Prop<string>(iwOn, "WhenSource") == "stanceOn && !buff(IronWill)"
             && planRules.IndexOf(iwOff) == 1 && planRules.IndexOf(iwOn) == 2
-            && planRules.Where(r => r != iwOff && Prop<string>(r, "Name") is not ("Sprint (Wings of Destruction bait, last chance)" or "Passage of Arms (Light of Judgment #2, OT, last chance)" or "Passage of Arms (Phase 2 Light of Judgment, last chance)")).All(r => Prop<bool>(r, "Weave")));
+            && planRules.Where(r => r != iwOff && Prop<string>(r, "Name") is not ("Sprint (Wings of Destruction bait, last chance)" or "Passage of Arms (Light of Judgment #2, OT, last chance)" or "Passage of Arms (Phase 2 Light of Judgment, last chance)" or "Divine Veil (Light of Judgment #2, MT, last chance)")).All(r => Prop<bool>(r, "Weave")));
         // 2026-11-26 (user: "add the sprint timing for the end of p2"): the Gunbreaker plan's Wings of Destruction Sprint.
         var spW = R(planRules, "Sprint (Wings of Destruction bait)");
         var spL = R(planRules, "Sprint (Wings of Destruction bait, last chance)");
@@ -1620,8 +1644,31 @@ E2E("PLD examples embedded", new[] { "PLD_ST", "PLD_AoE", "DMU_Mit_PLD" }.All(n 
             && UeCo("4.3", 100, 0) == 0 && UeCo("4.1", 100, 0) == 1 && UeCo("0.7", 100, 0) == 1 && UeCo("0.6", 100, 0) == 0
             && UeCo("2.0", 50, 0) == 0 && UeCo("2.0", 50, 1) == 1 && shB < ivB
             && 4.7 - 4.2 + 0.8 + 4 >= 5.0 && 4.7 - 0.6 + 0.8 <= 5.0, pd["ueCoTank"]);
+        // 2026-11-28 (user: "Make sure the MT positions have mitigations properly configured"; the user's first Paladin MT
+        // pulls): no spare-Oath Intervention while its 10 s recast would block a planned one (as MT, the second Mystery Magic
+        // to Hyperdrive #1; either slot, the first Wings to Ultimate Embrace #2's bar); Light of Judgment #2's MT Reprisal from
+        // 1.0 s (the invulnerability takes the weave from 4.0 s) and its Veil to 4.8 s, at once from 3.6 s.
+        double CoSoon(int ot, int mm, int loj, double sLoj, int wings, int ue, int ueCasting) => Eval("coTankSoon", new()
+        {
+            ["coTankSoon"] = pd["coTankSoon"].Replace("castsSeen(MysteryMagic)", "cMM").Replace("castsSeen(LightOfJudgment)", "cL").Replace("sinceCast(LightOfJudgment)", "sL")
+                .Replace("castsSeen(WingsOfDestruction)", "cW").Replace("castsSeen(UltimateEmbrace)", "cU").Replace("enemyCast(UltimateEmbrace)", "uC"),
+            ["ot"] = $"{ot}", ["cMM"] = $"{mm}", ["cL"] = $"{loj}", ["sL"] = $"{sLoj}", ["cW"] = $"{wings}", ["cU"] = $"{ue}", ["uC"] = $"{ueCasting}"
+        });
+        var spareIv = R(planRules, "Intervention (Oath gauge, the tank Kefka is on)");
+        E2E("DMU_Mit_PLD: no spare-Oath Intervention while its recast would block Hyperdrive #1's (as MT) or Ultimate Embrace #2's",
+            Prop<string>(spareIv, "WhenSource").EndsWith("&& !coTankSoon")
+            && CoSoon(0, 2, 0, 999, 0, 0, 0) == 1 && CoSoon(0, 2, 1, 3.5, 0, 0, 0) == 1 && CoSoon(0, 2, 1, 11, 0, 0, 0) == 0 && CoSoon(1, 2, 0, 999, 0, 0, 0) == 0
+            && CoSoon(0, 1, 0, 999, 0, 0, 0) == 0 && CoSoon(1, 3, 3, 30, 1, 1, 0) == 1 && CoSoon(0, 3, 3, 40, 2, 2, 1) == 1 && CoSoon(0, 3, 3, 50, 2, 2, 0) == 0,
+            pd["coTankSoon"]);
+        var veilLast = R(planRules, "Divine Veil (Light of Judgment #2, MT, last chance)");
+        E2E("DMU_Mit_PLD: Light of Judgment #2 as MT: Reprisal from 1.0 s, the Veil to 4.8 s and at once from 3.6 s",
+            pd["mtLoj2Rep"] == "castsSeen(LightOfJudgment) == 2 && enemyCastIn(LightOfJudgment) < 4.0 && enemyCastIn(LightOfJudgment) > 0.4"
+            && pd["mtLoj2Veil"].EndsWith("enemyCastIn(LightOfJudgment) > 0.2")
+            && pd["mtLoj2Last"] == "castsSeen(LightOfJudgment) == 2 && enemyCast(LightOfJudgment) && enemyCastIn(LightOfJudgment) < 1.4 && enemyCastIn(LightOfJudgment) > 0.2"
+            && Prop<uint>(veilLast, "ActionId") == 3540 && !Prop<bool>(veilLast, "Weave") && Prop<string>(veilLast, "WhenSource") == "optSheetMit && !ot && mtLoj2Last && partyWith(1604) == 0"
+            && planRules.IndexOf(veilLast) == planRules.IndexOf(R(planRules, "Divine Veil (plan)")) + 1);
         var popts = ((IEnumerable)Prop<object>(plan, "Options")).Cast<object>().ToList();
-        E2E("DMU_Mit_PLD.json: every option labelled with help (12 since 2026-11-27: optOtStance, optUe1Holmgang, optWingsSprint, optLoj2Passage, optLoj3Passage)", popts.Count == 12 && popts.All(o => !string.IsNullOrEmpty(Prop<string>(o, "Help")) && Prop<string>(o, "Label") != Prop<string>(o, "Name")),
+        E2E("DMU_Mit_PLD.json: every option labelled with help (13 since 2026-11-28: optOtStance, optMtStance, optUe1Holmgang, optWingsSprint, optLoj2Passage, optLoj3Passage)", popts.Count == 13 && popts.All(o => !string.IsNullOrEmpty(Prop<string>(o, "Help")) && Prop<string>(o, "Label") != Prop<string>(o, "Name")),
             string.Join(", ", popts.Select(o => Prop<string>(o, "Name"))));
         foreach (var o in new[] { "optOtStance", "optUe1Holmgang", "optWingsSprint", "optLoj2Passage", "optLoj3Passage" })
         {
@@ -1839,7 +1886,8 @@ E2E("WAR examples embedded", new[] { "WAR_ST", "WAR_AoE", "DMU_Mit_WAR" }.All(n 
     // the OT's Defiance and the Wings Sprint come before it. All woven except the pull's Release Defiance and the two last
     // chances (Holmgang for Ultimate Embrace #1, Sprint).
     var sioIx = planRules.IndexOf(R(planRules, "Shake It Off (plan)"));
-    var notWoven = new[] { "Release Defiance (OT, until Revolting Ruin III #1)", "Holmgang (Ultimate Embrace #1 alone, last chance)", "Sprint (Wings of Destruction bait, last chance)" };
+    var notWoven = new[] { "Release Defiance (OT, until Revolting Ruin III #1)", "Holmgang (Ultimate Embrace #1 alone, last chance)", "Sprint (Wings of Destruction bait, last chance)",
+        "Shake It Off (Light of Judgment #2, MT, last chance)" };
     E2E("DMU_Mit_WAR: Damnation through Vengeance's hook, Bloodwhetting through Raw Intuition's, Nascent Flash on the other tank, Shake It Off before what it dispels",
         Hooked(planRules, "Damnation (buster)", 44) && Hooked(planRules, "Damnation (buster, one)", 44) && Hooked(planRules, "Bloodwhetting (buster)", 3551)
         && R(planRules, "Nascent Flash (other tank's buster)").GetType().GetProperty("TargetSource")!.GetValue(R(planRules, "Nascent Flash (other tank's buster)"))?.ToString() == "tank"
@@ -1856,12 +1904,13 @@ E2E("WAR examples embedded", new[] { "WAR_ST", "WAR_AoE", "DMU_Mit_WAR" }.All(n 
         && File.ReadAllText(planPath).Contains("\"sioWhen\": \"optSheetMit && if(ot, otSio, mtSio) && !noHeal\""));
     var manual = new uint[] { 43, 7533, 7537, 3552 }; // Holmgang, Provoke, Shirk, Equilibrium
     // Holmgang (2026-11-26, user: "update DMU_Mit_WAR.json with the same patterns as the other tanks"): only the plan's
-    // rules, behind optHolmgang (holmWhen) or optUe1Holmgang (holmUe1), both off by default, as Superbolide and Hallowed Ground.
-    E2E("WAR files never press Provoke, Shirk or Equilibrium; Holmgang only in DMU_Mit_WAR behind optHolmgang / optUe1Holmgang (off), on you",
+    // rules, behind optHolmgang (holmWhen; on by default since 2026-11-28, as Superbolide and Hallowed Ground) or optUe1Holmgang
+    // (holmUe1, off).
+    E2E("WAR files never press Provoke, Shirk or Equilibrium; Holmgang only in DMU_Mit_WAR behind optHolmgang (on) / optUe1Holmgang (off), on you",
         new[] { "WAR_ST.json", "WAR_AoE.json", "DMU_Mit_WAR.json" }.All(f => RuleList(Rules(f)).All(r => !manual.Contains(Prop<uint>(r, "ActionId"))
             || f == "DMU_Mit_WAR.json" && Prop<uint>(r, "ActionId") == 43 && (Prop<string>(r, "WhenSource").StartsWith("holmWhen && noHolm") || Prop<string>(r, "WhenSource").StartsWith("holmUe1 && noHolm"))
                && r.GetType().GetProperty("TargetSource")!.GetValue(r)?.ToString() == "self"))
-        && planText.Contains("\"optHolmgang\": \"0\"") && planText.Contains("\"optUe1Holmgang\": \"0\"") && planText.Contains("\"holmWhen\": \"optHolmgang && ("));
+        && planText.Contains("\"optHolmgang\": \"1\"") && planText.Contains("\"optUe1Holmgang\": \"0\"") && planText.Contains("\"holmWhen\": \"optHolmgang && ("));
     // Onslaught (7386) is a dash: always keep one charge for the user's own gap closes, and only from the hitbox ring.
     var onslaught = new[] { st, aoe, planRules }.SelectMany(rs => rs).Where(r => Prop<uint>(r, "ActionId") == 7386).ToList();
     var warDefs = new[] { "WAR_ST.json", "WAR_AoE.json" }.Select(f => File.ReadAllText(Path.Combine(examples, f))).ToList();
@@ -1918,9 +1967,9 @@ E2E("WAR examples embedded", new[] { "WAR_ST", "WAR_AoE", "DMU_Mit_WAR" }.All(n 
             && new[] { "bigWin", "damnBig", "thrillBig", "bwWhen" }.All(k => !System.Text.RegularExpressions.Regex.IsMatch(wd[k], "\\b(ue1Win|ueCast|hd1Mine)\\b"))
             && wd["rampBig"].EndsWith("|| thunderPair") && wd["thrillBig"].EndsWith("|| thunderPair") && wd["thunderPair"] == gd["thunderPair"]);
         var wopts = ((IEnumerable)Prop<object>(plan, "Options")).Cast<object>().ToList();
-        E2E("DMU_Mit_WAR.json: 10 options since 2026-11-26 (optHolmgang, optHolmSet, optUe1Holmgang, optOtStance, optWingsSprint)", wopts.Count == 10,
+        E2E("DMU_Mit_WAR.json: 11 options since 2026-11-28 (optHolmgang, optHolmSet, optUe1Holmgang, optOtStance, optMtStance, optWingsSprint)", wopts.Count == 11,
             string.Join(", ", wopts.Select(o => Prop<string>(o, "Name"))));
-        foreach (var (o, v) in new[] { ("optHolmgang", "1"), ("optUe1Holmgang", "1"), ("optHolmSet", "2"), ("optOtStance", "0"), ("optWingsSprint", "0") })
+        foreach (var (o, v) in new[] { ("optHolmgang", "0"), ("optUe1Holmgang", "1"), ("optHolmSet", "2"), ("optOtStance", "0"), ("optMtStance", "0"), ("optWingsSprint", "0") })
             foreach (var slotV in new[] { "1", "2" })
             {
                 var c = withOptions.Invoke(null, [planText, planPath, new Dictionary<string, string> { ["optTankSlot"] = slotV, [o] = v }])!;

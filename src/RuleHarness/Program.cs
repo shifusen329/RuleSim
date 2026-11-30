@@ -1364,8 +1364,8 @@ E2E("GNB examples embedded", new[] { "GNB_ST", "GNB_AoE", "DMU_Mit_GNB" }.All(n 
     }
     // 45 since 2026-11-17: the three healer plans' optAccFirstLine (1 or 2) went with the Accretions' line order. 47 since
     // 2026-11-19: Sage's optTankShieldSting (0-3) in SGE_ST_DPS.json and its mirror in DMU_Mit_SGE.json. 49 since 2026-11-27:
-    // the Astrologian's optOpenerCardDelay (s) in AST_ST_DPS.json and AST_AoE_DPS.json.
-    E2E("value options at 0 or 1 are \"number\" (a text field in the settings, not a checkbox)", unmarked.Count == 0 && marked == 49,
+    // the Astrologian's optOpenerCardDelay (s) in AST_ST_DPS.json and AST_AoE_DPS.json. 50 since 2026-11-29: DNC_ST.json's optFeatherWindow (s), now 0 by default.
+    E2E("value options at 0 or 1 are \"number\" (a text field in the settings, not a checkbox)", unmarked.Count == 0 && marked == 50,
         $"{marked} marked; {string.Join(", ", unmarked)}");
 
     // The trash burst hold in every job's DPS files (the user, 2026-11-03: "Apply the hold 2min burst for trash to all
@@ -1837,7 +1837,10 @@ E2E("mouseover target kind", RuleTargets.TryParseKind("mouseover", out var mouse
             string.Join(" | ", Errors(std)));
         E2E("DNC_ST: standard rotation: Saber Dance at 80, feathers always kept, no Flourish hold; the opener left to optDmuOpener",
             Ev(dd["espritHold"], 1, 0, 0) == 80 && Ev(dd["espritHold"], 0, 0, 0) == 50
-            && Ev(dd["featherWindow"], 1, 0, 0) == 0 && Ev(dd["featherWindow"], 0, 0, 0) == 30
+            // optFeatherWindow 0 by default since 2026-11-29 (user: "feathers are saved to be dumped during the Technical
+            // Step 2 minute burst window"): the same as the standard rotation's.
+            && Ev(dd["featherWindow"], 1, 0, 0) == 0 && Ev(dd["featherWindow"], 0, 0, 0) == 0 && dd["optFeatherWindow"] == "0" && dd["optFeatherKeep"] == "3"
+            && Prop<bool>(stRules.First(r => Prop<string>(r, "Name") == "Fan Dance (feathers)"), "Weave")
             && Ev(dd["dmuOpener"], 1, 0, 0) == 1 && dd["dmuOpener"] == "optDmuOpener && zone == 1363"
             && dd["flStdBlock"].StartsWith("!optStandardRotation && ")
             && Wn("Saber Dance (Esprit)") == "esprit >= espritHold" && Wn("Fan Dance (feathers)").Contains("techIn < featherWindow || featherWindow == 0"));

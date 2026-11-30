@@ -111,7 +111,7 @@ internal static class DncCommands
 
     public sealed record Outcome(string Key, string Name, uint Id, double ActiveMin, double SimPot, double RealPot, double SimContrib, double RealContrib,
         double K, double SimGcds, int RealGcds, double SimExpired, int RealExpired, double FeathersLost, double EspritLost, string Phase, Dictionary<string, double> Fires,
-        double RaidPct, double SimSamba, double RealSamba, double SimBarrier, double RealBarrier);
+        double RaidPct, double SimSamba, double RealSamba, double SimBarrier, double RealBarrier, double FdBurst = 0, double FdAll = 0, double Bursts = 0);
 
     // ---------------------------------------------------------------- scoring shared by sim and real
 
@@ -218,7 +218,7 @@ internal static class DncCommands
         double realContrib = w.Party.Where(p => p.Id != dancer.Id).Sum(p => contrib.RealWindows(p.Id, DS.TechnicalFinish, 0.05));
         if (partner is not null)
             realContrib += contrib.RealWindows(partner.Id, DS.Devilment, Score.Dev - 1) + contrib.RealWindows(partner.Id, DS.PartnerStandardFinish, 0.05);
-        double simPot = 0, simContrib = 0, simGcds = 0, simExp = 0, fl = 0, el = 0; var avail = 0;
+        double simPot = 0, simContrib = 0, simGcds = 0, simExp = 0, fl = 0, el = 0, fdBurst = 0, fdAll = 0, bursts = 0; var avail = 0;
         var fires = new Dictionary<string, double>();
         double simSamba = 0, simBarrier = 0;
         var rws = w.Raidwides.Where(x => x.T >= 0 && x.T < end && !w.Dead(w.Me, x.T)).ToList();
@@ -240,6 +240,9 @@ internal static class DncCommands
                 c += contrib.Windows(sim.PartnerActor.Id, sim.DevWindows, DS.Devilment, Score.Dev - 1) + contrib.Windows(sim.PartnerActor.Id, sim.SfWindows, DS.PartnerStandardFinish, 0.05);
             simContrib += c;
             simGcds += sim.Gcds; simExp += sim.Expired.Values.Sum(); fl += sim.FeathersLost; el += sim.EspritLost;
+            // Feathers (Fan Dance) spent under the sim's own Technical Finish windows, and in all (2026-11-29, optFeatherWindow).
+            var fds = sim.Log.Where(e => e.What == "Fan Dance").Select(e => e.T).ToList();
+            fdBurst += fds.Count(t => sim.TechWindows.Any(tw => t >= tw.Start && t < tw.End)); fdAll += fds.Count; bursts += sim.TechWindows.Count;
             avail = sim.AvailMs;
             var (sa, ba) = Cover(rws, sim.Mit.Where(m => m.What == "Shield Samba").Select(m => m.T), sim.Mit.Where(m => m.What == "Improvised Finish").Select(m => m.T));
             simSamba += sa; simBarrier += ba;
@@ -267,7 +270,7 @@ internal static class DncCommands
         var activeMin = avail / 60000.0;
         return new Outcome(key, dancer.Name, dancer.Id, activeMin, simPot / seeds, realPot, simContrib / seeds, realContrib, k, simGcds / seeds, realGcds,
             simExp / seeds, RealExpired(w, end), fl / seeds, el / seeds, r.PhaseAt(end - 1), fires,
-            rws.Sum(x => x.AvgPct), simSamba / seeds, realCover.Samba, simBarrier / seeds, realCover.Barrier);
+            rws.Sum(x => x.AvgPct), simSamba / seeds, realCover.Samba, simBarrier / seeds, realCover.Barrier, fdBurst / seeds, fdAll / seeds, bursts / seeds);
     }
 
     /// <summary> The countdown the replay gets: the pull's (up to 20 s), or 16 s when the logged Dancer acted before the pull without one detected. </summary>
@@ -336,6 +339,15 @@ internal static class DncCommands
         var med = R.GroupBy(o => o.Name).Where(g => g.Sum(o => o.ActiveMin) >= 10).Select(g => g.Sum(o => o.RealPot) / g.Sum(o => o.ActiveMin)).OrderBy(x => x).ToList();
         if (med.Count > 0) Console.WriteLine($"median Dancer real pot/min {med[med.Count / 2]:0}, best {med[^1]:0}; rules {R.Sum(o => o.SimPot) / R.Sum(o => o.ActiveMin):0}");
         Console.WriteLine($"sim feathers lost/10m {10 * R.Sum(o => o.FeathersLost) / R.Sum(o => o.ActiveMin):0.00}, Esprit lost/10m {10 * R.Sum(o => o.EspritLost) / R.Sum(o => o.ActiveMin):0}");
+        // By the phase each pull ended in (2026-11-29: held feathers are lost in pulls that wipe before the burst).
+        foreach (var ph in R.GroupBy(o => o.Phase.Split(' ')[0]).OrderBy(g => g.Key))
+        {
+            var act = ph.Sum(o => o.ActiveMin);
+            Console.WriteLine($"   pulls ending in {ph.Key}: {ph.Count()} pulls {act:0} min, sim pot/min {ph.Sum(o => o.SimPot) / act:0}, contrib/min {ph.Sum(o => o.SimContrib) / act:0}, " +
+                              $"Fan Dances per Technical Finish {ph.Sum(o => o.FdBurst) / Math.Max(1, ph.Sum(o => o.Bursts)):0.00}");
+        }
+        Console.WriteLine($"sim Fan Dances (feathers): {R.Sum(o => o.FdBurst) / Math.Max(1, R.Sum(o => o.Bursts)):0.00} per Technical Finish ({R.Sum(o => o.Bursts):0} bursts), " +
+                          $"{10 * R.Sum(o => o.FdAll) / R.Sum(o => o.ActiveMin):0.0}/10m in all, {100 * R.Sum(o => o.FdBurst) / Math.Max(1, R.Sum(o => o.FdAll)):0}% under Technical Finish");
         Console.WriteLine($"raidwide damage under Shield Samba: sim {100 * R.Sum(o => o.SimSamba) / R.Sum(o => o.RaidPct):0.0}% real {100 * R.Sum(o => o.RealSamba) / R.Sum(o => o.RaidPct):0.0}%; first hit on an Improvised Finish barrier: sim {R.Sum(o => o.SimBarrier):0} real {R.Sum(o => o.RealBarrier):0} (% HP summed)");
         foreach (var ph in R.GroupBy(o => o.Phase.Split(' ')[0]).OrderBy(g => g.Key))
             Console.WriteLine($"   pulls ending in {ph.Key}: Samba sim {100 * ph.Sum(o => o.SimSamba) / Math.Max(1, ph.Sum(o => o.RaidPct)):0.0}% real {100 * ph.Sum(o => o.RealSamba) / Math.Max(1, ph.Sum(o => o.RaidPct)):0.0}%; barrier sim {ph.Sum(o => o.SimBarrier):0} real {ph.Sum(o => o.RealBarrier):0}");

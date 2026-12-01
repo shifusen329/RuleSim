@@ -435,12 +435,13 @@ E2E("settings field CustomRuleOptions", wrath.GetType("WrathCombo.Core.Configura
     object Opt(object loaded, string name) => ((IEnumerable)Prop<object>(loaded, "Options")).Cast<object>().First(o => Prop<string>(o, "Name") == name);
     var plain = Load(planText, planPath);
     var slot = Opt(plain, "optMeleeSlot");
-    E2E("option from the file: optMeleeSlot = 1, labelled, 2 choices",
-        Prop<string>(slot, "Value") == "1" && Prop<string>(slot, "FileValue") == "1" && Prop<string>(slot, "Label") == "Melee slot"
-        && ((IEnumerable)Prop<object>(slot, "Choices")).Cast<object>().Count() == 2);
+    // 0 = Auto (the BossMod party role) since 2026-11-30, a third choice.
+    E2E("option from the file: optMeleeSlot = 0 (Auto), labelled, 3 choices",
+        Prop<string>(slot, "Value") == "0" && Prop<string>(slot, "FileValue") == "0" && Prop<string>(slot, "Label") == "Melee slot"
+        && ((IEnumerable)Prop<object>(slot, "Choices")).Cast<object>().Count() == 3);
     var set2 = withOptions.Invoke(null, [planText, planPath, new Dictionary<string, string> { ["optMeleeSlot"] = "2" }])!;
     var slot2 = Opt(set2, "optMeleeSlot");
-    E2E("option set in the settings replaces the file's value", Prop<string>(slot2, "Value") == "2" && Prop<string>(slot2, "FileValue") == "1" && Errors(set2).Count == 0);
+    E2E("option set in the settings replaces the file's value", Prop<string>(slot2, "Value") == "2" && Prop<string>(slot2, "FileValue") == "0" && Errors(set2).Count == 0);
     // Every bundled option has an entry now, so a file of its own for the fallback.
     const string bareText = "{ \"name\": \"bare\", \"job\": \"SGE\", \"replaces\": [\"Dosis\"],\n  \"define\": {\n    // 1 keeps the tank shield to moments you are moving.\n    \"optTankShieldOnlyMoving\": \"1\"\n  },\n  \"rules\": [ { \"name\": \"x\", \"action\": \"Dosis\", \"when\": \"optTankShieldOnlyMoving\" } ] }";
     var moving = Opt(Load(bareText, "bare.json"), "optTankShieldOnlyMoving");
@@ -940,8 +941,8 @@ E2E("RDM examples embedded", new[] { "RDM_ST", "RDM_AoE" }.All(n => wrath.GetMan
     }
     var addleRule = plan[Index(plan, "Addle (plan)")];
     var m2Names = pd["m2Addle"].Split(" || ");
-    E2E("DMU_Mit_RDM: fake melee (optSlot 2, off by default): ten Addle windows around R2's sheet Addles; R2's windows unchanged",
-        pd["optSlot"] == "1" && pd["m2"] == "optSlot == 2" && pd["planAddle"] == "if(m2, m2Addle, addleWhen)" && pd["planShort"] == "if(m2, m2Short, shortAddle)"
+    E2E("DMU_Mit_RDM: fake melee (optSlot 2, or Auto with the M2 party role): ten Addle windows around R2's sheet Addles; R2's windows unchanged",
+        pd["optSlot"] == "0" && pd["m2"] == "optSlot == 2 || optSlot == 0 && partyRole == 6" && pd["planAddle"] == "if(m2, m2Addle, addleWhen)" && pd["planShort"] == "if(m2, m2Short, shortAddle)"
         && m2Names.Length == 10 && m2Names.All(pd.ContainsKey) && pd["m2Short"].Split(" || ").All(m2Names.Contains)
         && Prop<string>(addleRule, "WhenSource").Contains("planShort && beforeCast) && planAddle && hasTarget")
         && Prop<string>(plan[hold], "WhenSource").EndsWith("&& !m2"),
@@ -967,6 +968,52 @@ E2E("RDM examples embedded", new[] { "RDM_ST", "RDM_AoE" }.All(n => wrath.GetMan
         // the 90 s recast between the tight pairs: Black Hole Earthquakes -> Knock Down's first hit (93.2 s later), Celestriad ->
         // Forsaken hits 1-4 (85.9 s later)
         && 5.3 + 90 <= 93.2 + 4.4 && 1.5 + 90 <= 85.9 + 9.3);
+    // 2026-11-30 (user: "What about MT,OT,H1,H2,M1,M2,R1,R2 assignments?" / "Make it so"): the partyRole value reads the
+    // BossModReborn / BossMod party role from the plugin's saved configuration (PartyRoles.Parse), and each plan's slot option
+    // defaults to Auto (0): that role when it fits the job's columns, else the old default column.
+    {
+        var roles = wrath.GetType("WrathCombo.CustomRules.PartyRoles")!;
+        var parse = roles.GetMethod("Parse", BindingFlags.NonPublic | BindingFlags.Static)!;
+        Dictionary<ulong, int> Parse(string json) => (Dictionary<ulong, int>)parse.Invoke(null, [json])!;
+        var sample = Parse("{ \"Version\": 10, \"Payload\": { \"BossMod.PartyRolesConfig\": { \"AutoAssignOnDutyEnter\": true, \"Assignments\": {"
+            + " \"18014398509481984\": \"MT\", \"18014398509481985\": \"OT\", \"18014398509481986\": \"M2\", \"18014398509481987\": \"R2\","
+            + " \"18014398509481988\": \"Unassigned\", \"18014398509481989\": 3, \"18014398509481990\": 8, \"notAnId\": \"H1\" } } } }");
+        E2E("PartyRoles.Parse: content ID to role (1 MT ... 8 R2) from a BossMod configuration; names or numbers, Unassigned and bad keys left out",
+            sample.Count == 5 && sample[18014398509481984] == 1 && sample[18014398509481985] == 2 && sample[18014398509481986] == 6
+            && sample[18014398509481987] == 8 && sample[18014398509481989] == 4
+            && Parse("{}").Count == 0 && Parse("{ \"Payload\": { \"BossMod.AIConfig\": {} } }").Count == 0,
+            string.Join(", ", sample.Select(kv => $"{kv.Key}={kv.Value}")));
+        // The user's own BossModReborn configuration, when it is on this machine (1,400 assignments on 2026-11-30).
+        var bmr = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "XIVLauncher", "pluginConfigs", "BossModReborn.json");
+        if (File.Exists(bmr))
+        {
+            var mine = Parse(File.ReadAllText(bmr));
+            E2E("PartyRoles.Parse reads this machine's BossModReborn.json: every role 1-8", mine.Count > 0 && mine.Values.All(v => v is >= 1 and <= 8),
+                $"{mine.Count} assignments");
+        }
+        E2E("partyRole is a rule value", fnNames.Contains("partyRole"));
+        double Slot(string file, string define, string option, int value, int role)
+        {
+            var d = Defines(file);
+            return Eval(define, new() { [define] = d[define], [option] = $"{value}", ["partyRole"] = $"{role}" });
+        }
+        foreach (var f in new[] { "DMU_Mit_PLD.json", "DMU_Mit_GNB.json", "DMU_Mit_WAR.json" })
+            E2E($"{f}: tank slot Auto (0, the default): OT with the OT party role, MT otherwise; 1 and 2 override",
+                Defines(f)["optTankSlot"] == "0" && Slot(f, "ot", "optTankSlot", 0, 2) == 1 && Slot(f, "ot", "optTankSlot", 0, 1) == 0
+                && Slot(f, "ot", "optTankSlot", 0, 0) == 0 && Slot(f, "ot", "optTankSlot", 0, 6) == 0
+                && Slot(f, "ot", "optTankSlot", 1, 2) == 0 && Slot(f, "ot", "optTankSlot", 2, 1) == 1);
+        foreach (var f in new[] { "DMU_Mit_SAM.json", "DMU_Mit_RPR.json" })
+            E2E($"{f}: melee slot Auto (0, the default): M2 with the M2 party role, M1 otherwise; 1 and 2 override",
+                Defines(f)["optMeleeSlot"] == "0" && Defines(f)["feintWhen"] == "if(m2, d2, d1)"
+                && Slot(f, "m2", "optMeleeSlot", 0, 6) == 1 && Slot(f, "m2", "optMeleeSlot", 0, 5) == 0 && Slot(f, "m2", "optMeleeSlot", 0, 0) == 0
+                && Slot(f, "m2", "optMeleeSlot", 1, 6) == 0 && Slot(f, "m2", "optMeleeSlot", 2, 5) == 1);
+        E2E("DMU_Mit_RDM.json: slot Auto (0, the default): fake melee only with the M2 party role, R2 otherwise; 1 and 2 override",
+            Slot("DMU_Mit_RDM.json", "m2", "optSlot", 0, 6) == 1 && Slot("DMU_Mit_RDM.json", "m2", "optSlot", 0, 8) == 0 && Slot("DMU_Mit_RDM.json", "m2", "optSlot", 0, 0) == 0
+            && Slot("DMU_Mit_RDM.json", "m2", "optSlot", 1, 6) == 0 && Slot("DMU_Mit_RDM.json", "m2", "optSlot", 2, 8) == 1);
+        E2E("the slot options' Auto choice shows the current role ({partyRole})",
+            new[] { "DMU_Mit_PLD.json", "DMU_Mit_GNB.json", "DMU_Mit_WAR.json", "DMU_Mit_SAM.json", "DMU_Mit_RPR.json", "DMU_Mit_RDM.json" }
+                .All(f => File.ReadAllText(Path.Combine(examples, f)).Contains("\"0\": \"Auto (BossMod party role: {partyRole})\"")));
+    }
     // 2026-11-28 (user: "Make sure the MT positions have mitigations properly configured"): each tank plan turns its stance on as
     // MT whenever it is off (optMtStance, on; woven), and the MT's Light of Judgment #2 Reprisal goes from 1.0 s in all three (the
     // invulnerability takes the weave from 4.0 s); the Warrior's Shake It Off there to 4.8 s, at once from 3.6 s, as the Veil.
@@ -1028,8 +1075,8 @@ E2E("RPR examples embedded", new[] { "RPR_ST", "RPR_AoE", "DMU_Mit_RPR" }.All(n 
     E2E("DMU_Mit_RPR: Feint windows and rule are DMU_Mit_SAM's", FeintLines("DMU_Mit_RPR.json").Count() == 22 && FeintLines("DMU_Mit_RPR.json").SequenceEqual(FeintLines("DMU_Mit_SAM.json")));
     object Opt(object loaded, string name) => ((IEnumerable)Prop<object>(loaded, "Options")).Cast<object>().First(o => Prop<string>(o, "Name") == name);
     var slot = Opt(plan, "optMeleeSlot");
-    E2E("DMU_Mit_RPR options: optMeleeSlot = 1 with 2 choices, optCrest = 1", Prop<string>(slot, "Value") == "1" && Prop<string>(slot, "Label") == "Melee slot"
-        && ((IEnumerable)Prop<object>(slot, "Choices")).Cast<object>().Count() == 2 && Prop<string>(Opt(plan, "optCrest"), "Value") == "1" && Prop<string>(Opt(plan, "optCrest"), "Label") == "Arcane Crest");
+    E2E("DMU_Mit_RPR options: optMeleeSlot = 0 (Auto) with 3 choices, optCrest = 1", Prop<string>(slot, "Value") == "0" && Prop<string>(slot, "Label") == "Melee slot"
+        && ((IEnumerable)Prop<object>(slot, "Choices")).Cast<object>().Count() == 3 && Prop<string>(Opt(plan, "optCrest"), "Value") == "1" && Prop<string>(Opt(plan, "optCrest"), "Label") == "Arcane Crest");
     var withOptions = engine.GetMethod("CompileWithOptions", BindingFlags.NonPublic | BindingFlags.Static)!;
     var m2 = withOptions.Invoke(null, [planText, planPath, new Dictionary<string, string> { ["optMeleeSlot"] = "2", ["optCrest"] = "0" }])!;
     E2E("DMU_Mit_RPR compiles with optMeleeSlot = 2, optCrest = 0", Errors(m2).Count == 0 && Prop<string>(Opt(m2, "optMeleeSlot"), "Value") == "2", string.Join(" | ", Errors(m2)));
@@ -1410,8 +1457,8 @@ E2E("GNB examples embedded", new[] { "GNB_ST", "GNB_AoE", "DMU_Mit_GNB" }.All(n 
         && planText.Contains("\"optSuperbolide\": \"1\"") && planText.Contains("\"bolideWhen\": \"optSuperbolide &&"));
     object Opt(object loaded, string name) => ((IEnumerable)Prop<object>(loaded, "Options")).Cast<object>().First(o => Prop<string>(o, "Name") == name);
     var slot = Opt(plan, "optTankSlot");
-    E2E("DMU_Mit_GNB option optTankSlot = 1 (MT), labelled, 2 choices", Prop<string>(slot, "Value") == "1" && Prop<string>(slot, "Label") == "Tank slot"
-        && ((IEnumerable)Prop<object>(slot, "Choices")).Cast<object>().Count() == 2);
+    E2E("DMU_Mit_GNB option optTankSlot = 0 (Auto: the BossMod party role, MT if none), labelled, 3 choices", Prop<string>(slot, "Value") == "0" && Prop<string>(slot, "Label") == "Tank slot"
+        && ((IEnumerable)Prop<object>(slot, "Choices")).Cast<object>().Count() == 3);
     var boss = Opt(plan, "optP3Boss");
     E2E("DMU_Mit_GNB option optP3Boss = 0 (by tank slot), 3 choices", Prop<string>(boss, "Value") == "0" && ((IEnumerable)Prop<object>(boss, "Choices")).Cast<object>().Count() == 3);
     var withOptions = engine.GetMethod("CompileWithOptions", BindingFlags.NonPublic | BindingFlags.Static)!;
@@ -1546,8 +1593,8 @@ E2E("PLD examples embedded", new[] { "PLD_ST", "PLD_AoE", "DMU_Mit_PLD" }.All(n 
         new[] { "PLD_ST.json", "PLD_AoE.json" }.All(f => RuleList(Rules(f)).Any(r => Prop<uint>(r, "ActionId") == 22 && Prop<string>(r, "Name") == "Bulwark (tankbuster marker)")));
     object Opt(object loaded, string name) => ((IEnumerable)Prop<object>(loaded, "Options")).Cast<object>().First(o => Prop<string>(o, "Name") == name);
     var slot = Opt(plan, "optTankSlot");
-    E2E("DMU_Mit_PLD option optTankSlot = 1 (MT), labelled, 2 choices", Prop<string>(slot, "Value") == "1" && Prop<string>(slot, "Label") == "Tank slot"
-        && ((IEnumerable)Prop<object>(slot, "Choices")).Cast<object>().Count() == 2);
+    E2E("DMU_Mit_PLD option optTankSlot = 0 (Auto: the BossMod party role, MT if none), labelled, 3 choices", Prop<string>(slot, "Value") == "0" && Prop<string>(slot, "Label") == "Tank slot"
+        && ((IEnumerable)Prop<object>(slot, "Choices")).Cast<object>().Count() == 3);
     var withOptions = engine.GetMethod("CompileWithOptions", BindingFlags.NonPublic | BindingFlags.Static)!;
     var ot = withOptions.Invoke(null, [planText, planPath, new Dictionary<string, string> { ["optTankSlot"] = "2" }])!;
     E2E("DMU_Mit_PLD compiles with optTankSlot = 2 (OT)", Errors(ot).Count == 0 && Prop<string>(Opt(ot, "optTankSlot"), "Value") == "2", string.Join(" | ", Errors(ot)));
@@ -1946,8 +1993,8 @@ E2E("WAR examples embedded", new[] { "WAR_ST", "WAR_AoE", "DMU_Mit_WAR" }.All(n 
         && warDefs.All(t => t.Contains("\"optRendAtRange\": \"0\"")));
     object Opt(object loaded, string name) => ((IEnumerable)Prop<object>(loaded, "Options")).Cast<object>().First(o => Prop<string>(o, "Name") == name);
     var slot = Opt(plan, "optTankSlot");
-    E2E("DMU_Mit_WAR option optTankSlot = 1 (MT), labelled, 2 choices", Prop<string>(slot, "Value") == "1" && Prop<string>(slot, "Label") == "Tank slot"
-        && ((IEnumerable)Prop<object>(slot, "Choices")).Cast<object>().Count() == 2);
+    E2E("DMU_Mit_WAR option optTankSlot = 0 (Auto: the BossMod party role, MT if none), labelled, 3 choices", Prop<string>(slot, "Value") == "0" && Prop<string>(slot, "Label") == "Tank slot"
+        && ((IEnumerable)Prop<object>(slot, "Choices")).Cast<object>().Count() == 3);
     var withOptions = engine.GetMethod("CompileWithOptions", BindingFlags.NonPublic | BindingFlags.Static)!;
     var ot = withOptions.Invoke(null, [planText, planPath, new Dictionary<string, string> { ["optTankSlot"] = "2" }])!;
     E2E("DMU_Mit_WAR compiles with optTankSlot = 2 (OT)", Errors(ot).Count == 0 && Prop<string>(Opt(ot, "optTankSlot"), "Value") == "2", string.Join(" | ", Errors(ot)));

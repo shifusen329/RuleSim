@@ -47,6 +47,10 @@ internal static class SharedBuiltins
         Fn(f, "firstCast", nm, 1, a => { var n = World.Normalize(a[0].Name!); return () => w.SinceFirst(n, now()); });
         Fn(f, "castsSeen", nm, 1, a => { var n = World.Normalize(a[0].Name!); return () => w.Seen(n, now()); });
         V(f, "zone", () => w.ZoneId);
+        // The BossModReborn / BossMod party role (2026-11-30, the plugin's partyRole): the logs don't carry it, so 0 (the plan
+        // files' Auto slot then falls back to its default column) unless SIM_PARTY_ROLE says otherwise (1 MT ... 8 R2).
+        var role = int.TryParse(Environment.GetEnvironmentVariable("SIM_PARTY_ROLE"), out var pr) ? pr : 0;
+        V(f, "partyRole", () => role);
         V(f, "bossEncounter", () => 1);
         V(f, "inDuty", () => 1);
         // The replays are raids (Dancing Mad, Savage): never a dungeon, so a dungeon-only layer (DUN_AST.json) stands down.

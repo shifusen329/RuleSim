@@ -914,6 +914,12 @@ E2E("RDM examples embedded", new[] { "RDM_ST", "RDM_AoE" }.All(n => wrath.GetMan
             && sd["optOpenerDashRoom"] == "0" && W("Embolden").EndsWith("&& !dashRoom")
             && sd["dashRoom"] == "optOpenerDashRoom && inCombat && combatTime < 6 && !inMelee && charges(Corpsacorps) >= 1 && justUsed(Manafication, 2)"
             && !Defines("DMU_Mit_RDM.json")["m2Short"].Split(" || ").Contains("m2Rr3"));
+        // 2026-12-02 (user: "The RDM addle overlaps with the R2 addle at the beginning of P2 as fake melee"): the raidwide Addle
+        // and Magick Barrier options stand down in Dancing Mad, where the plan file places both (they went into Ultimate
+        // Embrace #1, Forsaken and Bowels of Agony on Dec 2, under R2's Addle and ahead of the plan's own rows).
+        E2E("RDM_ST: Addle / Magick Barrier into a raidwide not in Dancing Mad (zone != 1363), as every other job's raidwide rule",
+            W("Addle into a raidwide").StartsWith("optAddleOnRaidwide && zone != 1363 && ")
+            && W("Magick Barrier into a raidwide").StartsWith("optBarrierOnRaidwide && zone != 1363 && "));
     }
 
     // DMU_Mit_RDM (2026-10-31, user): the first Addle lands before the first Double-trouble Trap (confetti) hit

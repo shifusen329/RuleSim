@@ -82,6 +82,12 @@ Shareable analysis and run scripts (the user, 2026-11-03: every shareable script
   pull's invulnerabilities per tank, and per job and slot how often each action was pressed for each buster. Reads real
   ACT logs and FFLogs fights rebuilt by `fflogs_pull.sh`. Set DMU_Mit_GNB/DMU_Mit_PLD's buster windows and invulnerability
   sets (2026-11-15).
+- `dmu_thunder_mits.py <ACT log or folder> [...] [--from "2026-12-02 19:00"] [--to ...] [--you-job RDM] [--sets 2,3,4,5,6] [--quiet]`:
+  Phase 3's Thunder III sets, per tank: its hits (s after the cast, % of max HP), its own mitigation presses, what anyone
+  else pressed on it (Taurochole, Divine Benison, Exaltation, cards, heals), and every mitigation status on it at its first
+  hit with the job that applied it. The summary adds the phase's clock (cast-to-cast gaps, The Decisive Battle, Earthquake)
+  and which hit is whose by invulnerability set (A takes #3 twice, B #5). `--you-job` keeps the pulls the log's own player
+  was on that job.
 - `dmu_p2_presses.py <ACT log> <dalamud.log> [...] [--since 20261114] [--from 14] [--to 31]`: your presses through that gap from
   AnoMech's press log next to your ACT actions: custom-button presses, queued and rule-fired actions, and actions pressed on
   their own key (MANUAL). A press a rule turns into Wait is never logged. Tells "the rule did not fire" from "the button

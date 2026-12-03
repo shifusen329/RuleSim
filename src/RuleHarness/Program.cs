@@ -1041,6 +1041,73 @@ E2E("RDM examples embedded", new[] { "RDM_ST", "RDM_AoE" }.All(n => wrath.GetMan
             && Prop<uint>(sioLast, "ActionId") == 7388 && !Prop<bool>(sioLast, "Weave") && Prop<string>(sioLast, "WhenSource") == "optSheetMit && !ot && mtLoj2Last && !noHeal && !dispellable"
             && wr.IndexOf(sioLast) == wr.IndexOf(wr.Single(r => Prop<string>(r, "Name") == "Shake It Off (plan)")) + 1);
     }
+    // 2026-12-03 (user: "Review the RDM pulls from last night and determine what mits the MT and OT used for Lightning III in
+    // P3 and ensure their equivalents are aligned ... Determine whether they had any help from the healers"). RuleSim
+    // scripts/dmu_thunder_mits.py, Dec 2's Paladin MT / Dark Knight OT pulls, five top clears and 192 pulls since Nov 1:
+    // Exdeath's Thunder III casts come 11.1, 58.6, 17.2, 41.6 and 41.2 s apart; #2, #4 and #6 hit one tank 5.1 s in and the
+    // other at 8.1 s, #3 and #5 one tank twice under its invulnerability. The #3 tank (set A) takes #2's first hit and #4's
+    // and #6's second. Tanks pressed the 20 s mitigation before #2's and #6's cast, the 40% before #4's (inside the
+    // Accretions' no-heal window, which opens 7.2 s before that cast) and the short one for their own hit.
+    {
+        var g = Defines("DMU_Mit_GNB.json"); var p = Defines("DMU_Mit_PLD.json"); var w = Defines("DMU_Mit_WAR.json");
+        string Th(string s) => s.Replace("castsSeen(ThunderIII)", "cT").Replace("sinceCast(ThunderIII)", "sT").Replace("enemyCastIn(ThunderIII)", "iT").Replace("enemyCast(ThunderIII)", "eT");
+        double At(Dictionary<string, string> d, string name, int cast, double since, int setA = 0, double castIn = 3) => Eval(name, new()
+        {
+            [name] = Th(d[name]), ["thunderSet"] = Th(d["thunderSet"]), ["thunderPre15"] = Th(d["thunderPre15"]), ["thunderPre20"] = Th(d["thunderPre20"]),
+            ["bolideSetA"] = $"{setA}", ["holmSetA"] = $"{setA}", ["cT"] = $"{cast}", ["sT"] = $"{since}", ["iT"] = $"{castIn}", ["eT"] = castIn > 0 ? "1" : "0"
+        });
+        var all = new[] { g, p, w };
+        E2E("DMU_Mit_GNB/PLD/WAR: Thunder III windows: the 20 s mitigation from 2.5 s before #2 and #6, the 40% from 5 s before #4, the rest from 0.3 s into #2, #4 and #6 (not #3, #5)",
+            all.All(d => d["thunderPre20"] == g["thunderPre20"] && d["thunderPre15"] == g["thunderPre15"] && d["thunderMit"] == g["thunderMit"])
+            && At(g, "thunderPre20", 1, 8.6) == 1 && At(g, "thunderPre20", 1, 8.5) == 0 && At(g, "thunderPre20", 1, 12) == 0 && At(g, "thunderPre20", 5, 38.7) == 1
+            && At(g, "thunderPre20", 5, 42) == 0 && At(g, "thunderPre20", 3, 12.2) == 0 && At(g, "thunderPre15", 3, 12.2) == 1 && At(g, "thunderPre15", 3, 12.1) == 0
+            && At(g, "thunderPre15", 3, 18) == 0 && At(g, "thunderPre15", 5, 15) == 0
+            && At(g, "thunderMit", 2, 0.3) == 1 && At(g, "thunderMit", 2, 0.2) == 0 && At(g, "thunderMit", 4, 1) == 1 && At(g, "thunderMit", 6, 1) == 1
+            && At(g, "thunderMit", 3, 1) == 0 && At(g, "thunderMit", 5, 1) == 0 && At(g, "thunderMit", 2, 4.2, castIn: 0.5) == 0
+            && 11.1 - 8.6 + 8.1 <= 20 && 17.2 - 12.2 + 8.1 <= 15 && 41.2 - 38.7 + 8.1 <= 20 && 0.3 + 10 >= 8.1
+            && g["oneMit"].Contains("|| thunderPre20 || thunderPre15 ||") && p["oneMit"].Contains("|| thunderPre20 || thunderPre15 ||")
+            && w["oneMit"].Contains("|| thunderMit || thunderPre15 ||") && !w["oneMit"].Contains("thunderPre20")
+            && g["twentyBig"].Contains("|| thunderPre20 ||") && w["rampBig"].EndsWith("|| thunderPair || thunderPre20"), g["thunderPre20"]);
+        E2E("DMU_Mit_GNB/PLD/WAR: whose hit is first (set A: #2; set B: #4 and #6; a Paladin is set B), and the short mitigation timed for it",
+            At(g, "thFirst", 2, 1, setA: 1) == 1 && At(g, "thFirst", 4, 1, setA: 1) == 0 && At(g, "thFirst", 6, 1, setA: 1) == 0
+            && At(g, "thFirst", 2, 1) == 0 && At(g, "thFirst", 4, 1) == 1 && At(g, "thFirst", 6, 1) == 1
+            && At(w, "thFirst", 2, 1, setA: 1) == 1 && At(w, "thFirst", 6, 1, setA: 1) == 0 && At(w, "thFirst", 2, 1) == 0 && At(w, "thFirst", 4, 1) == 1
+            && At(p, "thFirst", 2, 1) == 0 && At(p, "thFirst", 4, 1) == 1 && At(p, "thFirst", 6, 1) == 1
+            && g["hocWhen"].Contains("|| thunderSet && sinceCast(ThunderIII) >= if(thFirst, 1.4, 4.3) && sinceCast(ThunderIII) < 7.5 ||")
+            && p["sheltronWhen"].Contains("|| thunderSet && sinceCast(ThunderIII) >= if(thFirst, 1.4, 4.4) && sinceCast(ThunderIII) < 7.4 ||")
+            && w["bwWhen"].Contains("|| thunderSet && sinceCast(ThunderIII) >= if(thFirst, 1.4, 3.6) && sinceCast(ThunderIII) < 7.4 ||")
+            // Clarity / Knight's Resolve: 4 s from the press. Stem the Flow: 4 s from 0.6 s after it.
+            && 1.4 + 4 > 5.1 && 4.3 + 4 > 8.1 && 4.4 + 4 > 8.1 && 1.4 + 0.6 < 5.1 && 1.4 + 0.6 + 4 > 5.1 && 3.6 + 0.6 + 4 > 8.1 && 1.4 + 8 > 8.1,
+            g["thFirst"]);
+        var gr = RuleList(Rules("DMU_Mit_GNB.json")); var wr = RuleList(Rules("DMU_Mit_WAR.json"));
+        string When(List<object> rs, string name) => Prop<string>(rs.Single(r => Prop<string>(r, "Name") == name), "WhenSource");
+        E2E("DMU_Mit_GNB/WAR: Thunder III #4's own mitigation goes inside the Accretions' no-heal window (Great Nebula, Heart of Corundum, Bloodwhetting); the rest still waits",
+            g["thunder4"] == w["thunder4"] && g["noHealSelf"] == "noHeal && !thunder4" && w["noHealSelf"] == g["noHealSelf"]
+            && At(g, "thunder4", 3, 12.2) == 1 && At(g, "thunder4", 3, 12) == 0 && At(g, "thunder4", 4, 8.4) == 1 && At(g, "thunder4", 4, 8.5) == 0 && At(g, "thunder4", 2, 3) == 0
+            && When(gr, "Great Nebula (buster, one)") == "oneMit && !anyMit && !noHealSelf && noBolide"
+            && When(gr, "Heart of Corundum (buster)") == "hocWhen && !buff(HeartOfCorundum) && !noHealSelf && noBolide"
+            && When(gr, "Great Nebula (buster)").Contains("&& !noHeal &&") && When(gr, "Heart of Corundum (other tank's buster)") == "hocCoWhen && !noHeal"
+            && When(gr, "Aurora (big busters, last)").Contains("&& !noHeal &&")
+            && When(wr, "Bloodwhetting (buster)") == "bwWhen && !buff(BloodwhettingDefenseLong) && !sioFirst && !noHealSelf && noHolm"
+            && When(wr, "Thrill of Battle (buster)").Contains("&& !noHeal &&") && When(wr, "Nascent Flash (other tank's buster)") == "nfWhen && !noHeal"
+            && w["sioWhen"].EndsWith("&& !noHeal"), g["thunder4"]);
+        // The healers: Aquaveil / Exaltation and the two charges on sets #2, #4 and #6 only (#3 used to be in: 17.2 s before
+        // #4, so a 60 s Aquaveil spent there was not back). The Sage's Taurochole for #4 with a full gauge, on the tank
+        // without its own 40% up first.
+        var hw = Defines("DMU_Mit_WHM.json"); var ha = Defines("DMU_Mit_AST.json"); var hs = Defines("DMU_Mit_SGE.json");
+        double Busters(int cast) => Eval("b", new() { ["b"] = Th(hw["thunderBusters"]), ["cT"] = $"{cast}", ["iT"] = "2.0", ["eT"] = "1" });
+        var sr = RuleList(Rules("DMU_Mit_SGE.json"));
+        var tauro = sr.Single(r => Prop<string>(r, "Name") == "Taurochole (Thunder III #4)");
+        double Tauro(int cast, double since, int gall, int on = 1) => Eval("t", new()
+        {
+            ["t"] = Th(hs["thunder4Tauro"]), ["optThunder4Tauro"] = $"{on}", ["cT"] = $"{cast}", ["sT"] = $"{since}", ["eT"] = "1", ["gall"] = $"{gall}"
+        });
+        E2E("DMU_Mit_WHM/AST: Thunder III tankbuster presses on sets #2, #4 and #6 only; DMU_Mit_SGE: Taurochole for #4 with three Addersgall (optThunder4Tauro)",
+            hw["thunderBusters"] == ha["thunderBusters"] && Busters(2) == 1 && Busters(4) == 1 && Busters(6) == 1 && Busters(3) == 0 && Busters(5) == 0 && Busters(1) == 0
+            && hs["optThunder4Tauro"] == "1" && Tauro(4, 0.3, 3) == 1 && Tauro(4, 0.2, 3) == 0 && Tauro(4, 2, 2) == 0 && Tauro(2, 2, 3) == 0 && Tauro(6, 2, 3) == 0 && Tauro(4, 2, 3, on: 0) == 0
+            && Prop<uint>(tauro, "ActionId") == 24303 && Prop<bool>(tauro, "Weave") && Prop<string>(tauro, "WhenSource") == "thunder4Tauro"
+            && sr.IndexOf(tauro) == Index(sr, "Physis II (plan)") - 1, hw["thunderBusters"]);
+    }
 }
 
 // ---- Reaper: two modes ----
@@ -1177,10 +1244,10 @@ E2E("GNB examples embedded", new[] { "GNB_ST", "GNB_AoE", "DMU_Mit_GNB" }.All(n 
             $"{SetA(0, 1, 1, 0)} {SetA(0, 0, 0, 1)} {SetA(0, 1, 0, 0)}");
         E2E("DMU_Mit_GNB: Thunder III #3/#5 get no other mitigation; Rampart and Camouflage on #2 and #6; Heart of Corundum not on Wings #2; Aurora on the MT for Revolting Ruin III #1 as OT",
             gd["thunderSet"] == "castsSeen(ThunderIII) == 2 || castsSeen(ThunderIII) == 4 || castsSeen(ThunderIII) == 6" && gd["thunderMit"].StartsWith("thunderSet && ")
-            && gd["twentyBig"].EndsWith("|| thunderPair || hd1Pre") && !gd.ContainsKey("wings2")
+            && gd["twentyBig"].EndsWith("|| thunderPair || thunderPre20 || hd1Pre") && !gd.ContainsKey("wings2")
             // 2026-11-15 ("No Mercy drift in P1"): as OT, Rampart and Camouflage 4 s before Hyperdrive #1's Light of Judgment
             // (9.0-9.1 s after the second Mystery Magic), so the stack doesn't take Bloodfest's and No Mercy's slots.
-            && gd["hd1Pre"] == "ot && castsSeen(MysteryMagic) == 2 && castsSeen(LightOfJudgment) == 0 && sinceCast(MysteryMagic) >= 5.0" && !gd["hocWhen"].Contains("Wings") && gd["hocWhen"].Contains("thunderSet && sinceCast(ThunderIII) >= 3.5")
+            && gd["hd1Pre"] == "ot && castsSeen(MysteryMagic) == 2 && castsSeen(LightOfJudgment) == 0 && sinceCast(MysteryMagic) >= 5.0" && !gd["hocWhen"].Contains("Wings") && gd["hocWhen"].Contains("thunderSet && sinceCast(ThunderIII) >= if(thFirst, 1.4, 4.3)")
             && Id(R(planRules, "Aurora (other tank's Revolting Ruin III)")) == 16151 && Src(R(planRules, "Aurora (other tank's Revolting Ruin III)")).Contains("rr3a && ot"));
         var pd = Defines("DMU_Mit_PLD.json");
         var prs = RuleList(Rules("DMU_Mit_PLD.json"));
@@ -1237,7 +1304,7 @@ E2E("GNB examples embedded", new[] { "GNB_ST", "GNB_AoE", "DMU_Mit_GNB" }.All(n 
             && pd["hgWhen"].Contains("castsSeen(ThunderIII) == 5") && pd["hgWhen"].Contains("castsSeen(MaddeningOrchestra) == 2"));
         E2E("DMU_Mit_PLD: Thunder III #3/#5 get no other mitigation; Bulwark on Wings #2 in either slot; Holy Sheltron on Ultimate Embrace #2, not Wings #2",
             pd["thunderMit"].StartsWith("thunderSet && ") && pd["bulwarkWhen"].Contains("castsSeen(WingsOfDestruction) == 2 && sinceCast(WingsOfDestruction) >= 1.2")
-            && !pd["sheltronWhen"].Contains("Wings") && pd["sheltronWhen"].Contains("thunderSet && sinceCast(ThunderIII) >= 4.2"));
+            && !pd["sheltronWhen"].Contains("Wings") && pd["sheltronWhen"].Contains("thunderSet && sinceCast(ThunderIII) >= if(thFirst, 1.4, 4.4)"));
     }
     // The user (2026-11-01): No Mercy is held with Bloodfest at the end of Phase 1 under optP1BurstHoldHp, and (held, or
     // back after Phase 1's forced end at 198 s) until Phase 2's first 2-minute window, Forsaken + 13 s; meanwhile the
@@ -1637,11 +1704,12 @@ E2E("PLD examples embedded", new[] { "PLD_ST", "PLD_AoE", "DMU_Mit_PLD" }.All(n 
             return m.Success ? double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : -1;
         }
         var rrSh = Start("sheltronWhen", "RevoltingRuinIII"); var hdSh = Start("sheltronWhen", "LightOfJudgment");
-        var thSh = Start("sheltronWhen", "ThunderIII"); var rrIv = Start("coTankWhen", "RevoltingRuinIII"); var hdIv = Start("coTankWhen", "LightOfJudgment");
-        E2E("DMU_Mit_PLD: Knight's Resolve reaches the big Revolting Ruin III hit (+8.4) and two Hyperdrive hits from each window's start; Thunder III's either hit",
-            rrSh + 4 >= 8.4 && rrSh <= 5.0 && hdSh + 4 >= 10.2 && hdSh <= 8.0 && thSh + 4 >= 8.1 && thSh <= 5.1
+        // Thunder III since 2026-12-03: by whose hit is first, "if(thFirst, 1.4, 4.4)" (checked with the Thunder III block).
+        var rrIv = Start("coTankWhen", "RevoltingRuinIII"); var hdIv = Start("coTankWhen", "LightOfJudgment");
+        E2E("DMU_Mit_PLD: Knight's Resolve reaches the big Revolting Ruin III hit (+8.4) and two Hyperdrive hits from each window's start",
+            rrSh + 4 >= 8.4 && rrSh <= 5.0 && hdSh + 4 >= 10.2 && hdSh <= 8.0
             && rrIv + 0.8 + 4 >= 8.4 && rrIv + 0.8 <= 5.0 && hdIv + 0.8 + 4 >= 10.2 && hdIv + 0.8 <= 8.0,
-            $"Sheltron RR3 {rrSh} HD {hdSh} TH {thSh}; Intervention RR3 {rrIv} HD {hdIv}");
+            $"Sheltron RR3 {rrSh} HD {hdSh}; Intervention RR3 {rrIv} HD {hdIv}");
         E2E("DMU_Mit_PLD: Bulwark's 10 s reach Hyperdrive #1's last hit (+12.3); no spare-Oath Holy Sheltron / Intervention before Revolting Ruin III #1 has hit",
             pd["bulwarkWhen"].Contains("hd1Mine && sinceCast(LightOfJudgment) >= 2.5") && pd["oathFree"].StartsWith("optFreeOath && !oathOpener && ")
             && pd["oathOpener"] == "castsSeen(RevoltingRuinIII) == 0 || castsSeen(RevoltingRuinIII) == 1 && sinceCast(RevoltingRuinIII) < 9");
@@ -2030,18 +2098,19 @@ E2E("WAR examples embedded", new[] { "WAR_ST", "WAR_AoE", "DMU_Mit_WAR" }.All(n 
             var m = System.Text.RegularExpressions.Regex.Match(wd[define], System.Text.RegularExpressions.Regex.Escape($"sinceCast({anchor}) >= ") + @"([0-9.]+)");
             return m.Success ? double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : -1;
         }
-        var (bRr, bHd, bTh, nRr, nHd) = (St("bwWhen", "RevoltingRuinIII"), St("bwWhen", "LightOfJudgment"), St("bwWhen", "ThunderIII"), St("nfWhen", "RevoltingRuinIII"), St("nfWhen", "LightOfJudgment"));
-        E2E("DMU_Mit_WAR: Stem the Flow reaches the big Revolting Ruin III hit, two Hyperdrive hits and either Thunder III hit from each window's start; Bloodwhetting on Ultimate Embrace #2, not Wings #2; Wings #2 both tanks",
-            bRr + 0.6 + 4 >= 8.4 && bRr + 0.6 <= 5.1 && bHd + 0.6 + 4 >= 10.2 && bHd + 0.6 <= 8.1 && bTh + 0.6 + 4 >= 8.1 && bTh + 0.6 <= 5.1
+        // Thunder III since 2026-12-03: by whose hit is first, "if(thFirst, 1.4, 3.6)" (checked with the Thunder III block).
+        var (bRr, bHd, nRr, nHd) = (St("bwWhen", "RevoltingRuinIII"), St("bwWhen", "LightOfJudgment"), St("nfWhen", "RevoltingRuinIII"), St("nfWhen", "LightOfJudgment"));
+        E2E("DMU_Mit_WAR: Stem the Flow reaches the big Revolting Ruin III hit and two Hyperdrive hits from each window's start; Bloodwhetting on Ultimate Embrace #2, not Wings #2; Wings #2 both tanks",
+            bRr + 0.6 + 4 >= 8.4 && bRr + 0.6 <= 5.1 && bHd + 0.6 + 4 >= 10.2 && bHd + 0.6 <= 8.1
             && nRr + 0.7 + 4 >= 8.4 && nRr + 0.7 <= 5.1 && nHd + 0.7 + 4 >= 10.2 && nHd + 0.7 <= 8.1
             && !wd["bwWhen"].Contains("wings2") && wd["bwWhen"].Contains("|| ueCastMine ||") && wd["wings2"] == "castsSeen(WingsOfDestruction) == 2 && enemyCast(WingsOfDestruction)"
             && wd["thrillBig"].Contains("wings2 && sinceCast(WingsOfDestruction) >= 1.8"),
-            $"BW {bRr} {bHd} {bTh}; NF {nRr} {nHd}");
+            $"BW {bRr} {bHd}; NF {nRr} {nHd}");
         E2E("DMU_Mit_WAR: Ultimate Embrace #1 alone: no stack as the Holmgang MT or as the OT beside one; Hyperdrive #2 then gets the stack; Rampart and Thrill on Thunder III #2/#6",
             wd["ue1Stack"] == "ue1Win && !ue1Solo && !ue1Holm" && wd["ueCastMine"] == "ueCast && !((ue1Solo || ue1Holm) && castsSeen(UltimateEmbrace) == 1)"
             && wd["hdBig"] == "hd1Mine || ue1Holm && hdMine && castsSeen(LightOfJudgment) == 2"
             && new[] { "bigWin", "damnBig", "thrillBig", "bwWhen" }.All(k => !System.Text.RegularExpressions.Regex.IsMatch(wd[k], "\\b(ue1Win|ueCast|hd1Mine)\\b"))
-            && wd["rampBig"].EndsWith("|| thunderPair") && wd["thrillBig"].EndsWith("|| thunderPair") && wd["thunderPair"] == gd["thunderPair"]);
+            && wd["rampBig"].EndsWith("|| thunderPair || thunderPre20") && wd["thrillBig"].EndsWith("|| thunderPair") && wd["thunderPair"] == gd["thunderPair"]);
         var wopts = ((IEnumerable)Prop<object>(plan, "Options")).Cast<object>().ToList();
         E2E("DMU_Mit_WAR.json: 11 options since 2026-11-28 (optHolmgang, optHolmSet, optUe1Holmgang, optOtStance, optMtStance, optWingsSprint)", wopts.Count == 11,
             string.Join(", ", wopts.Select(o => Prop<string>(o, "Name"))));

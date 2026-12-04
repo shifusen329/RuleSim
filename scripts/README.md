@@ -88,6 +88,9 @@ Shareable analysis and run scripts (the user, 2026-11-03: every shareable script
   hit with the job that applied it. The summary adds the phase's clock (cast-to-cast gaps, The Decisive Battle, Earthquake)
   and which hit is whose by invulnerability set (A takes #3 twice, B #5). `--you-job` keeps the pulls the log's own player
   was on that job.
+- `dmu_thunder_presses.py <log or folder> [...]`: around each Thunder III set, every non-damage action the log's own player
+  pressed (single-target ones with their target) and the statuses that player had on each tank at its hit. For a ranked
+  healer's fight rebuilt by `fflogs_pull.sh` (2026-12-04: the top five Sage clears).
 - `dmu_p2_presses.py <ACT log> <dalamud.log> [...] [--since 20261114] [--from 14] [--to 31]`: your presses through that gap from
   AnoMech's press log next to your ACT actions: custom-button presses, queued and rule-fired actions, and actions pressed on
   their own key (MANUAL). A press a rule turns into Wait is never logged. Tells "the rule did not fire" from "the button

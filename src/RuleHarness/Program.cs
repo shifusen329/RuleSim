@@ -1092,21 +1092,25 @@ E2E("RDM examples embedded", new[] { "RDM_ST", "RDM_AoE" }.All(n => wrath.GetMan
             && When(wr, "Thrill of Battle (buster)").Contains("&& !noHeal &&") && When(wr, "Nascent Flash (other tank's buster)") == "nfWhen && !noHeal"
             && w["sioWhen"].EndsWith("&& !noHeal"), g["thunder4"]);
         // The healers: Aquaveil / Exaltation and the two charges on sets #2, #4 and #6 only (#3 used to be in: 17.2 s before
-        // #4, so a 60 s Aquaveil spent there was not back). The Sage's Taurochole for #4 with a full gauge, on the tank
-        // without its own 40% up first.
+        // #4, so a 60 s Aquaveil spent there was not back). The Sage (2026-12-04, user: "What do the top 5 sage clears do for
+        // thunder iii mits?" / "reconcile and update"; scripts/dmu_thunder_presses.py): no planned Taurochole in #4's cast
+        // (none of the five top Sages; one Addersgall there in the replay), and the Holos for #2, whose 0.9 s window late in
+        // the bar was missed in 16 of the user's 39 pulls, still goes from the bar's end (4.7 s) to 11 s after the cast
+        // started: its 20 s reach Tsunami (+23.7) and its 120 s are back for the Shockwave row (+133.6).
         var hw = Defines("DMU_Mit_WHM.json"); var ha = Defines("DMU_Mit_AST.json"); var hs = Defines("DMU_Mit_SGE.json");
         double Busters(int cast) => Eval("b", new() { ["b"] = Th(hw["thunderBusters"]), ["cT"] = $"{cast}", ["iT"] = "2.0", ["eT"] = "1" });
         var sr = RuleList(Rules("DMU_Mit_SGE.json"));
-        var tauro = sr.Single(r => Prop<string>(r, "Name") == "Taurochole (Thunder III #4)");
-        double Tauro(int cast, double since, int gall, int on = 1) => Eval("t", new()
+        double HolosAfter(int cast, double since, int casting) => Eval("h", new()
         {
-            ["t"] = Th(hs["thunder4Tauro"]), ["optThunder4Tauro"] = $"{on}", ["cT"] = $"{cast}", ["sT"] = $"{since}", ["eT"] = "1", ["gall"] = $"{gall}"
+            ["h"] = Th(hs["thunder2HolosAfter"]), ["cT"] = $"{cast}", ["sT"] = $"{since}", ["eT"] = $"{casting}"
         });
-        E2E("DMU_Mit_WHM/AST: Thunder III tankbuster presses on sets #2, #4 and #6 only; DMU_Mit_SGE: Taurochole for #4 with three Addersgall (optThunder4Tauro)",
+        E2E("DMU_Mit_WHM/AST: Thunder III tankbuster presses on sets #2, #4 and #6 only; DMU_Mit_SGE: no planned Taurochole for #4, Holos for #2 also from the bar's end to 11 s",
             hw["thunderBusters"] == ha["thunderBusters"] && Busters(2) == 1 && Busters(4) == 1 && Busters(6) == 1 && Busters(3) == 0 && Busters(5) == 0 && Busters(1) == 0
-            && hs["optThunder4Tauro"] == "1" && Tauro(4, 0.3, 3) == 1 && Tauro(4, 0.2, 3) == 0 && Tauro(4, 2, 2) == 0 && Tauro(2, 2, 3) == 0 && Tauro(6, 2, 3) == 0 && Tauro(4, 2, 3, on: 0) == 0
-            && Prop<uint>(tauro, "ActionId") == 24303 && Prop<bool>(tauro, "Weave") && Prop<string>(tauro, "WhenSource") == "thunder4Tauro"
-            && sr.IndexOf(tauro) == Index(sr, "Physis II (plan)") - 1, hw["thunderBusters"]);
+            && !hs.ContainsKey("optThunder4Tauro") && !hs.ContainsKey("thunder4Tauro") && sr.All(r => !Prop<string>(r, "Name").StartsWith("Taurochole (Thunder III"))
+            && hs["holosWhen"].Contains("|| thunder2Holos || thunder2HolosAfter ||")
+            && HolosAfter(2, 4.7, 0) == 1 && HolosAfter(2, 10.9, 0) == 1 && HolosAfter(2, 11, 0) == 0 && HolosAfter(2, 4.6, 1) == 0 && HolosAfter(2, 4.6, 0) == 0
+            && HolosAfter(3, 6, 0) == 0 && HolosAfter(1, 6, 0) == 0
+            && 11.0 + 20 > 23.7 && 11.0 + 120 < 133.6, hs["thunder2HolosAfter"]);
     }
 }
 

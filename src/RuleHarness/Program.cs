@@ -1084,13 +1084,44 @@ E2E("RDM examples embedded", new[] { "RDM_ST", "RDM_AoE" }.All(n => wrath.GetMan
         E2E("DMU_Mit_GNB/WAR: Thunder III #4's own mitigation goes inside the Accretions' no-heal window (Great Nebula, Heart of Corundum, Bloodwhetting); the rest still waits",
             g["thunder4"] == w["thunder4"] && g["noHealSelf"] == "noHeal && !thunder4" && w["noHealSelf"] == g["noHealSelf"]
             && At(g, "thunder4", 3, 12.2) == 1 && At(g, "thunder4", 3, 12) == 0 && At(g, "thunder4", 4, 8.4) == 1 && At(g, "thunder4", 4, 8.5) == 0 && At(g, "thunder4", 2, 3) == 0
-            && When(gr, "Great Nebula (buster, one)") == "oneMit && !anyMit && !noHealSelf && noBolide"
+            && When(gr, "Great Nebula (buster, one)") == "oneMit && !anyMit && !noHealSelf && noBolide && !slotHold"
             && When(gr, "Heart of Corundum (buster)") == "hocWhen && !buff(HeartOfCorundum) && !noHealSelf && noBolide"
             && When(gr, "Great Nebula (buster)").Contains("&& !noHeal &&") && When(gr, "Heart of Corundum (other tank's buster)") == "hocCoWhen && !noHeal"
             && When(gr, "Aurora (big busters, last)").Contains("&& !noHeal &&")
             && When(wr, "Bloodwhetting (buster)") == "bwWhen && !buff(BloodwhettingDefenseLong) && !sioFirst && !noHealSelf && noHolm"
             && When(wr, "Thrill of Battle (buster)").Contains("&& !noHeal &&") && When(wr, "Nascent Flash (other tank's buster)") == "nfWhen && !noHeal"
             && w["sioWhen"].EndsWith("&& !noHeal"), g["thunder4"]);
+        // 2026-12-04 (user: "audit the recent pulls as GNB MT, address clipping and mits"; scripts/tank_gcd_clips.py on the
+        // user's 8 Gunbreaker MT pulls): 19 GCDs carried three oGCDs, the Continuation clipping in behind two plan presses
+        // or one and No Mercy. Ahead of a buster the plan leaves the second weave of a GCD whose Continuation is pending
+        // (slotHold; Aurora always), and the opener's stack waits for No Mercy or 7 s (rr3Go). Clarity of Corundum lands
+        // 0.67 s after the press and lasts 4 s: Heart of Corundum for Revolting Ruin III #1 from 3.9 s (it reaches the
+        // bigger second hit, +8.2 to +8.4, and pressed by 4.4 s the first, +5.1), earlier only when no weave window reaches
+        // 3.9-4.4 s.
+        {
+            double Slot(int cont, double rem, int casting) => Eval("slotHold", new()
+            {
+                ["slotHold"] = g["slotHold"], ["late2"] = g["late2"].Replace("remainingGcd", "rem"), ["contDue"] = $"{cont}", ["rem"] = $"{rem}", ["busterCast"] = $"{casting}"
+            });
+            double Go(int nmReady, double ct) => Eval("rr3Go", new() { ["rr3Go"] = g["rr3Go"].Replace("ready(NoMercy)", "nm").Replace("combatTime", "ct"), ["rr3Pre"] = "1", ["nm"] = $"{nmReady}", ["ct"] = $"{ct}" });
+            double Hoc(double since, double rem) => Eval("rr3HocT", new()
+            {
+                ["rr3HocT"] = g["rr3HocT"].Replace("sinceCast(RevoltingRuinIII)", "s"), ["rr3HocWait"] = g["rr3HocWait"].Replace("sinceCast(RevoltingRuinIII)", "s").Replace("remainingGcd", "rem"),
+                ["s"] = $"{since}", ["rem"] = $"{rem}"
+            });
+            var guarded = new[] { "Great Nebula (buster)", "Rampart (buster)", "Camouflage (buster)", "Rampart (buster, one)", "Great Nebula (buster, one)", "Camouflage (buster, one)", "Sprint (Wings of Destruction bait)" };
+            E2E("DMU_Mit_GNB: clipping: no second plan weave in a GCD whose Continuation is pending ahead of a buster (slotHold), the opener's stack after No Mercy or 7 s; Heart of Corundum for Revolting Ruin III #1 from 3.9 s",
+                g["contDue"] == "buff(ReadyToRip) || buff(ReadyToTear) || buff(ReadyToGouge) || buff(ReadyToBlast)"
+                && Slot(1, 1.2, 0) == 1 && Slot(1, 1.3, 0) == 0 && Slot(0, 0.8, 0) == 0 && Slot(1, 1.2, 1) == 0
+                && guarded.All(n => When(gr, n).EndsWith("&& !slotHold")) && When(gr, "Aurora (big busters, last)").EndsWith("&& !late2")
+                && When(gr, "Aurora (other tank's Revolting Ruin III)").EndsWith("&& !late2") && When(gr, "Reprisal (plan)").EndsWith("&& !(slotHold && wingsLate)")
+                && new[] { "Superbolide (invulnerability busters)", "Heart of Corundum (buster)", "Heart of Corundum (other tank's buster)", "Heart of Light (plan)", "Royal Guard (MT)" }.All(n => !When(gr, n).Contains("slotHold") && !When(gr, n).Contains("late2"))
+                && Go(1, 3) == 0 && Go(0, 3) == 1 && Go(1, 7) == 1 && g["twentyBig"].Contains("|| rr3Go && combatTime >= 3 ||") && g["nebulaBig"].StartsWith("rr3Go && combatTime >= 4 ||")
+                // 2.5 s GCD, a weave window from 0.7 s after a GCD to 0.7 s before the next.
+                && Hoc(3.9, 1.0) == 1 && Hoc(3.3, 1.5) == 0 && Hoc(3.3, 1.2) == 1 && Hoc(3.0, 0.8) == 1 && Hoc(2.5, 1.0) == 0 && Hoc(1.9, 0.8) == 0 && Hoc(2.0, 0.9) == 0 && Hoc(2.0, 1.9) == 1
+                && 3.9 + 0.67 + 4 > 8.4 && 4.4 + 0.67 < 5.1 && 2.0 + 0.67 + 8 > 8.4
+                && g["hocCoWhen"].Contains("rr3a && ot && sinceCast(RevoltingRuinIII) >= 3.9 ||") && !g.ContainsKey("nextWeave"), g["rr3HocT"]);
+        }
         // The healers: Aquaveil / Exaltation and the two charges on sets #2, #4 and #6 only (#3 used to be in: 17.2 s before
         // #4, so a 60 s Aquaveil spent there was not back). The Sage (2026-12-04, user: "What do the top 5 sage clears do for
         // thunder iii mits?" / "reconcile and update"; scripts/dmu_thunder_presses.py): no planned Taurochole in #4's cast
@@ -1259,7 +1290,7 @@ E2E("GNB examples embedded", new[] { "GNB_ST", "GNB_AoE", "DMU_Mit_GNB" }.All(n 
         // Wings +8.0 s, woven, and at once in the second Wings' first second; not while Sprint (status 50) is up.
         E2E("DMU_Mit_GNB: Sprint for the Wings of Destruction bait (optWingsSprint, on): woven from the first Wings +8 s, at once as the second starts",
             gd["optWingsSprint"] == "1" && Id(R(planRules, "Sprint (Wings of Destruction bait)")) == 3 && Prop<bool>(R(planRules, "Sprint (Wings of Destruction bait)"), "Weave")
-            && Src(R(planRules, "Sprint (Wings of Destruction bait)")) == "wingsSprint" && Id(R(planRules, "Sprint (Wings of Destruction bait, last chance)")) == 3
+            && Src(R(planRules, "Sprint (Wings of Destruction bait)")) == "wingsSprint && !slotHold" && Id(R(planRules, "Sprint (Wings of Destruction bait, last chance)")) == 3
             && !Prop<bool>(R(planRules, "Sprint (Wings of Destruction bait, last chance)"), "Weave")
             && Src(R(planRules, "Sprint (Wings of Destruction bait, last chance)")) == "wingsSprint && castsSeen(WingsOfDestruction) == 2"
             && gd["wingsSprint"].Contains("castsSeen(WingsOfDestruction) == 1 && sinceCast(WingsOfDestruction) >= 8.0") && gd["wingsSprint"].EndsWith("&& !buff(50)")

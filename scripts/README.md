@@ -91,6 +91,10 @@ Shareable analysis and run scripts (the user, 2026-11-03: every shareable script
 - `dmu_thunder_presses.py <log or folder> [...]`: around each Thunder III set, every non-damage action the log's own player
   pressed (single-target ones with their target) and the statuses that player had on each tank at its hit. For a ranked
   healer's fight rebuilt by `fflogs_pull.sh` (2026-12-04: the top five Sage clears).
+- `tank_gcd_clips.py <ACT log> [--from "2026-12-04 14:00"] [--to ...] [--me id] [--job GNB|PLD|WAR|DRK] [--min 0.10] [--quiet]`:
+  a tank's late GCDs in Dancing Mad: every GCD-to-GCD gap longer than the day's recast, with the boss cast before it and
+  each oGCD pressed in the gap (plan, rotation or manual, with its time after the GCD); totals by the oGCDs involved and by
+  boss cast. Three oGCDs in one GCD always clip (2026-12-04: DMU_Mit_GNB's slotHold).
 - `dmu_p2_presses.py <ACT log> <dalamud.log> [...] [--since 20261114] [--from 14] [--to 31]`: your presses through that gap from
   AnoMech's press log next to your ACT actions: custom-button presses, queued and rule-fired actions, and actions pressed on
   their own key (MANUAL). A press a rule turns into Wait is never logged. Tells "the rule did not fire" from "the button

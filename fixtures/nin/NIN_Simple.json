@@ -1,0 +1,90 @@
+// RuleSim fixture (2026-12-13): WrathCombo's Ninja "Simple Mode - Single Target" (NIN.cs NIN_ST_SimpleMode with
+// NIN_Helper.cs's conditions) written as Custom Rules, plus the pre-pull Suiton and Kassatsu of Advanced Mode's
+// level 100 openers (NINOpenerBase: Ten at 6.5 s, Chi, Jin, Suiton at 0.9 s). It exists to drive the Ninja model
+// (src/RuleSim/NinSim.cs) with a known rotation; it is not a bundled WrathCombo example.
+//
+//   dotnet RuleSim.dll run <log> nin --rules=<repo>/fixtures/nin --select=NIN_Simple.json
+//
+// Mudras: buffStacks(Mudra) is the Mudra status's value (Ten 1, Chi 2, Jin 3 for the first; x4 the second; x16 the
+// third; 255 after a repeat). Ten then Chi is 9 (Raiton), Ten Chi Jin 57 (Suiton), Ten Jin 13 (Hyosho Ranryu under
+// Kassatsu). The mudra and Ninjutsu rules skip the ready check, as Wrath's own code returns those ids unchecked.
+// Left out of the port: Feint and the self-heals on Wrath's raidwide detection, content-specific actions.
+{
+  "name": "Ninja single target (Simple Mode port, RuleSim fixture)",
+  "job": "NIN",
+  "replaces": ["SpinningEdge"],
+
+  "define": {
+    "ninki": "gauge(Ninki)",
+    "kaze": "gauge(Kazematoi)",
+    "flags": "buffStacks(Mudra)",
+    "inMudra": "buff(Mudra)",
+    "tcj": "buff(TenChiJin)",
+    "tcjFlags": "buffStacks(TenChiJin)",
+    "trickCd": "cd(KunaisBane)",
+    "mugCd": "cd(Dokumori)",
+    // NIN_Helper: TrickDebuff, MugDebuff, BuffWindow, HasShadowWalker
+    "trickUp": "debuff(KunaisBane) || justUsed(KunaisBane, 3)",
+    "mugUp": "debuff(Dokumori) || justUsed(Dokumori, 3)",
+    "burst": "trickUp || mugUp && trickCd >= 30",
+    "shadow": "buff(ShadowWalker) || justUsed(Suiton, 1) || justUsed(Huton, 1) || justUsed(TCJSuiton, 1)",
+    "wantSuiton": "!buff(ShadowWalker) && trickCd <= 18",
+    // NinkiPool()
+    "ninkiPool": "if(mugCd < 5, 60, if(cd(Bunshin) < 15, 85, if(trickUp, 50, if(buff(Bunshin), if(combo(GustSlash), 65, 85), if(combo(GustSlash), 80, 90)))))",
+    "prepull": "!inCombat && countdown > 0"
+  },
+
+  "rules": [
+    // Ten Chi Jin (STTenChiJin): Fuma Shuriken, Raiton, Suiton.
+    { "name": "Ten Chi Jin: Fuma Shuriken", "action": "TCJFumaShurikenTen", "checkReady": false, "when": "tcj && tcjFlags == 0" },
+    { "name": "Ten Chi Jin: Raiton", "action": "TCJRaiton", "checkReady": false, "when": "tcj && tcjFlags == 1" },
+    { "name": "Ten Chi Jin: Suiton", "action": "TCJSuiton", "checkReady": false, "when": "tcj && tcjFlags == 9" },
+    { "name": "Ten Chi Jin (nothing else)", "action": "Wait", "when": "tcj" },
+
+    // The countdown (Advanced Mode's openers): Suiton made from 6.5 s and cast at 0.9 s, then Kassatsu.
+    { "name": "Pre-pull: Ten", "action": "Ten", "when": "prepull && !inMudra && !buff(ShadowWalker) && countdown <= 6.5 && countdown > 1.5" },
+    { "name": "Pre-pull: Chi", "action": "ChiCombo", "checkReady": false, "when": "prepull && flags == 1" },
+    { "name": "Pre-pull: Jin", "action": "JinCombo", "checkReady": false, "when": "prepull && flags == 9" },
+    { "name": "Pre-pull: Suiton", "action": "Ninjutsu", "hook": true, "checkReady": false, "when": "prepull && flags == 57 && countdown <= 0.9" },
+    { "name": "Pre-pull: Kassatsu", "action": "Kassatsu", "when": "prepull && buff(ShadowWalker)" },
+    { "name": "Pre-pull: hold", "action": "Wait", "when": "prepull" },
+
+    // A Ninjutsu in progress (MudraCasting.ContinueCurrentMudra).
+    { "name": "Ninjutsu (Hyosho Ranryu, Suiton, or clear a failed mudra)", "action": "Ninjutsu", "hook": true, "checkReady": false, "when": "inMudra && (flags == 13 || flags == 57 || flags == 255)" },
+    { "name": "Hyosho Ranryu: Jin", "action": "JinCombo", "checkReady": false, "when": "flags == 1 && buff(Kassatsu)" },
+    { "name": "Suiton: Jin", "action": "JinCombo", "checkReady": false, "when": "flags == 9 && wantSuiton" },
+    { "name": "Raiton", "action": "Ninjutsu", "hook": true, "checkReady": false, "when": "flags == 9" },
+    { "name": "Raiton / Suiton: Chi", "action": "ChiCombo", "checkReady": false, "when": "flags == 1" },
+    { "name": "Ninjutsu (anything else made)", "action": "Ninjutsu", "hook": true, "checkReady": false, "when": "inMudra" },
+
+    // Abilities, in Simple Mode's order.
+    { "name": "Kassatsu", "action": "Kassatsu", "weave": true, "when": "inCombat && trickCd < 10 && (shadow || burst)" },
+    { "name": "Bunshin", "action": "Bunshin", "weave": true, "when": "inCombat && ninki >= 50" },
+    { "name": "Ten Chi Jin", "action": "TenChiJin", "weave": true, "when": "burst && !buff(Kassatsu) && !buff(TenriJendoReady) && !(charges(Ten) == 1 && chargeCd(Ten) < 3)" },
+    { "name": "Tenri Jindo", "action": "TenriJendo", "weave": true, "when": "buff(TenriJendoReady)" },
+    { "name": "Dream Within a Dream", "action": "DreamWithinADream", "weave": true, "when": "burst" },
+    { "name": "Bhavacakra (before Meisui over 50 Ninki)", "action": "Bhavacakra", "hook": true, "weave": true, "when": "ready(Meisui) && shadow && burst && ninki > 50" },
+    { "name": "Meisui", "action": "Meisui", "weave": true, "when": "shadow && burst" },
+    { "name": "Bhavacakra", "action": "Bhavacakra", "hook": true, "weave": true, "when": "ninki >= 50 && (!buff(Higi) || burst) && ninki >= ninkiPool" },
+    { "name": "Bhavacakra (before Dokumori over 50 Ninki)", "action": "Bhavacakra", "hook": true, "when": "ready(Dokumori) && hasTarget && combatTime > 5 && trickCd <= 6 && remainingGcd >= 0.6 && remainingGcd <= 1.25 && ninki > 50" },
+    { "name": "Dokumori", "action": "Dokumori", "when": "combatTime > 5 && trickCd <= 6 && remainingGcd >= 0.6 && remainingGcd <= 1.25" },
+    { "name": "Kunai's Bane", "action": "KunaisBane", "weave": true, "when": "combatTime > 5 && buff(ShadowWalker) && (mugUp || mugCd >= 45)" },
+
+    // Ninjutsu to start (CanUseHyoshoRanryu, CanUseSuiton with Kunai's Bane within 18 s, CanUseRaiton).
+    { "name": "Hyosho Ranryu: Ten", "action": "TenCombo", "checkReady": false, "when": "inCombat && buff(Kassatsu) && (burst || buffTime(Kassatsu) < 3)" },
+    { "name": "Suiton: Ten", "action": "Ten", "when": "inCombat && !buff(Kassatsu) && wantSuiton" },
+    { "name": "Raiton: Ten", "action": "Ten", "when": "inCombat && !buff(Kassatsu) && (trickUp || chargeCd(Ten) < 1 && trickCd > 18)" },
+
+    // Weaponskills.
+    { "name": "Throwing Dagger (out of melee)", "action": "ThrowingDaggers", "when": "hasTarget && !inMelee" },
+    { "name": "Fleeting Raiju", "action": "FleetingRaiju", "when": "buff(RaijuReady) && inMelee" },
+    { "name": "Phantom Kamaitachi", "action": "PhantomKamaitachi", "when": "buff(PhantomReady) && (!trickUp || !combo(GustSlash))" },
+    { "name": "Gust Slash", "action": "GustSlash", "when": "combo(SpinningEdge)" },
+    { "name": "Aeolian Edge (target under 10%)", "action": "AeolianEdge", "when": "combo(GustSlash) && targetHp <= 10 && kaze > 0" },
+    { "name": "True North (Armor Crush off the flank)", "action": "TrueNorth", "when": "combo(GustSlash) && kaze == 0 && !flank && needsPositionals && !buff(TrueNorth)" },
+    { "name": "True North (Aeolian Edge off the rear)", "action": "TrueNorth", "when": "combo(GustSlash) && kaze >= 4 && !rear && needsPositionals && !buff(TrueNorth)" },
+    { "name": "Armor Crush", "action": "ArmorCrush", "when": "combo(GustSlash) && (kaze == 0 || kaze < 4 && (flank || !needsPositionals))" },
+    { "name": "Aeolian Edge", "action": "AeolianEdge", "when": "combo(GustSlash)" },
+    { "name": "Spinning Edge", "action": "SpinningEdge", "when": "1" }
+  ]
+}

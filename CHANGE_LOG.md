@@ -2,6 +2,20 @@
 
 Notable changes to RuleSim. It has no versions; entries are by date.
 
+## 2026-12-13
+
+### Added
+
+- **Ninja replay** (`NinSim.cs`, `NinCommands.cs`; `run all|<log> nin ...`, `timeline <log> <pull> nin`):
+  - Mudras and Ninjutsu as the game runs them: two shared charges, the Mudra status value Wrath reads (`buffStacks(Mudra)`), Kassatsu, Ten Chi Jin, Rabbit Medium on a repeat.
+  - Ninki, Kazematoi, Raiju Ready, Bunshin's shadow hits, Phantom Kamaitachi, Meisui and Higi; Kunai's Bane and Dokumori as debuffs on the enemies they hit.
+  - The logged player's own actions run through the same model (`ReplayLogged`), so real play is scored by the same table, with a count of what the model says couldn't have happened.
+  - A target counts only while some player is damaging it. FFLogs rebuilds keep a boss targetable after it leaves on a timer, which had the replay attacking through Dancing Mad's Phase 4 exit.
+  - The logged player's Limit Breaks stop the replay too.
+  - Results and checks: `docs/results/nin_results.md`.
+- **`fixtures/nin/NIN_Simple.json`:** WrathCombo's Ninja Simple Mode written as Custom Rules, to drive the model. Not a bundled example.
+- **`scripts/nin_profile.py`, `scripts/nin_gauge_check.py`:** how a Ninja plays Dancing Mad from a log, and the model's gauge against a real log's gauge lines.
+
 ## 2026-11-28
 
 ### Added

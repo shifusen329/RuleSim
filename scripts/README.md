@@ -105,6 +105,10 @@ Shareable analysis and run scripts (the user, 2026-11-03: every shareable script
   inside and outside the window, seconds with both mudra charges up, and (`--defs`) Feint, Shade Shift, Second Wind,
   Bloodbath, True North and Shukuchi against the boss cast before and after. Reads ACT logs and FFLogs fights rebuilt by
   `fflogs_pull.sh` (2026-12-13: the five top FFLogs Ninjas, before writing NIN_ST.json and DMU_Mit_NIN.json).
+- `nin_gauge_check.py <ACT log> <player id> <gauge dump> [...] [--show 20]`: checks the Ninja model (`NinSim.cs`) against
+  the game's own gauge. The dumps come from `RuleSim.dll timeline <log> <pull> nin --me=<id> --gauge-dump=FILE` (the logged
+  play run through the model); the log's type-31 lines hold the real Ninki and Kazematoi. Compares the change each action
+  makes. Needs a real ACT log on Ninja at level 100 (2026-12-13: a level 100 dungeon run, 220 actions, Ninki 99.5%).
 - `dmu_p2_presses.py <ACT log> <dalamud.log> [...] [--since 20261114] [--from 14] [--to 31]`: your presses through that gap from
   AnoMech's press log next to your ACT actions: custom-button presses, queued and rule-fired actions, and actions pressed on
   their own key (MANUAL). A press a rule turns into Wait is never logged. Tells "the rule did not fire" from "the button

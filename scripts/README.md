@@ -99,6 +99,12 @@ Shareable analysis and run scripts (the user, 2026-11-03: every shareable script
   sets of Samurai Dancing Mad pulls measured the same way over the same stretch of the fight: GCDs and GCD uptime, the
   phase-change gaps and other long gaps, every major action by phase, seconds with both Meikyo charges up, and what was
   left unspent as a phase's target went (2026-12-13: the user's live pulls against the five top FFLogs Samurai).
+- `nin_profile.py <log> [...] [--me id] [--min 600] [--windows] [--defs] [--timeline --from s --to s] [--quiet]`: how a
+  Ninja plays Dancing Mad, in a rule file's terms: recast, GCD uptime and long gaps, every action by phase, each Kunai's
+  Bane with the Suiton that paid for it and the cooldowns around it (`--windows`: everything pressed inside), Ninjutsu
+  inside and outside the window, seconds with both mudra charges up, and (`--defs`) Feint, Shade Shift, Second Wind,
+  Bloodbath, True North and Shukuchi against the boss cast before and after. Reads ACT logs and FFLogs fights rebuilt by
+  `fflogs_pull.sh` (2026-12-13: the five top FFLogs Ninjas, before writing NIN_ST.json and DMU_Mit_NIN.json).
 - `dmu_p2_presses.py <ACT log> <dalamud.log> [...] [--since 20261114] [--from 14] [--to 31]`: your presses through that gap from
   AnoMech's press log next to your ACT actions: custom-button presses, queued and rule-fired actions, and actions pressed on
   their own key (MANUAL). A press a rule turns into Wait is never logged. Tells "the rule did not fire" from "the button

@@ -95,6 +95,10 @@ Shareable analysis and run scripts (the user, 2026-11-03: every shareable script
   a tank's late GCDs in Dancing Mad: every GCD-to-GCD gap longer than the day's recast, with the boss cast before it and
   each oGCD pressed in the gap (plan, rotation or manual, with its time after the GCD); totals by the oGCDs involved and by
   boss cast. Three oGCDs in one GCD always clip (2026-12-04: DMU_Mit_GNB's slotHold).
+- `sam_compare.py --name mine --me <id> <ACT log> [...] --name top5 <rebuilt FFLogs log> [...] [--to 600] [--min 600]`: two
+  sets of Samurai Dancing Mad pulls measured the same way over the same stretch of the fight: GCDs and GCD uptime, the
+  phase-change gaps and other long gaps, every major action by phase, seconds with both Meikyo charges up, and what was
+  left unspent as a phase's target went (2026-12-13: the user's live pulls against the five top FFLogs Samurai).
 - `dmu_p2_presses.py <ACT log> <dalamud.log> [...] [--since 20261114] [--from 14] [--to 31]`: your presses through that gap from
   AnoMech's press log next to your ACT actions: custom-button presses, queued and rule-fired actions, and actions pressed on
   their own key (MANUAL). A press a rule turns into Wait is never logged. Tells "the rule did not fire" from "the button

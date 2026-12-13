@@ -12,9 +12,10 @@ Notable changes to RuleSim. It has no versions; entries are by date.
   - The logged player's own actions run through the same model (`ReplayLogged`), so real play is scored by the same table, with a count of what the model says couldn't have happened.
   - A target counts only while some player is damaging it. FFLogs rebuilds keep a boss targetable after it leaves on a timer, which had the replay attacking through Dancing Mad's Phase 4 exit.
   - The logged player's Limit Breaks stop the replay too.
+  - `--press`, `--queue`, `--lag`: the button pressed every so often, GCDs queued as the press chose them, and statuses shown late. A file that would make a Rabbit Medium live makes one in the replay.
   - Results and checks: `docs/results/nin_results.md`.
 - **`fixtures/nin/NIN_Simple.json`:** WrathCombo's Ninja Simple Mode written as Custom Rules, to drive the model. Not a bundled example.
-- **`scripts/nin_profile.py`, `scripts/nin_gauge_check.py`:** how a Ninja plays Dancing Mad from a log, and the model's gauge against a real log's gauge lines.
+- **`scripts/nin_profile.py`, `scripts/nin_gauge_check.py`, `scripts/nin_top5.sh`:** how a Ninja plays Dancing Mad from a log, the model's gauge against a real log's gauge lines, and the five top kills through a rule file (with a press-and-lag stress run).
 
 ## 2026-11-28
 

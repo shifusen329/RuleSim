@@ -58,24 +58,60 @@ Bhavacakra or Zesho Meppo. Potencies, recasts and charges are the game data's (`
 
 | Ninja | Rules, potency/min | Logged | Difference |
 |---|---|---|---|
-| Legendary Ash | 22,357 | 22,523 | -0.7% |
-| Shizu Kachan | 22,687 | 23,515 | -3.5% |
-| Telinck Volant | 22,416 | 23,122 | -3.1% |
-| Vergil Snow | 21,909 | 22,590 | -3.0% |
-| Wrath Ocean | 22,220 | 22,863 | -2.8% |
-| All five | 22,318 | 22,922 | -2.6% |
+| Legendary Ash | 22,237 | 22,523 | -1.3% |
+| Shizu Kachan | 22,510 | 23,423 | -3.9% |
+| Telinck Volant | 22,332 | 23,037 | -3.1% |
+| Vergil Snow | 21,822 | 22,507 | -3.0% |
+| Wrath Ocean | 22,178 | 22,739 | -2.5% |
+| All five | 22,216 | 22,846 | -2.8% |
 
    GCDs per minute are equal (28.09 against 28.03), and so are the counts of Kunai's Bane, Dokumori, Kassatsu and Ten Chi
    Jin. Where Simple Mode trails: 43.6 Raiton a kill against 46.6, 39.4 Fleeting Raiju against 44.4, 3.2 Raiju stacks lost
    against 1.0, 2.8 mudras started and left to run out (as a target leaves), 18.4 Throwing Daggers against 2.0, and 47.0% of
-   its potency inside Kunai's Bane against 49.9%.
+   its potency inside Kunai's Bane against 50.1%.
+
+## Where the 2.8% is (potency per kill, rules against logged)
+
+| Action | Rules | Logged | Difference |
+|---|---|---|---|
+| Fleeting and Forked Raiju | 32,157 | 38,765 | -6,608 |
+| Raiton | 40,587 | 42,666 | -2,079 |
+| Goka Mekkyaku, Hellfrog and Deathfrog Medium (two bosses in Phase 3) | 0 | 5,422 | -5,422 |
+| Hyosho Ranryu (where they cast Goka Mekkyaku) | 39,106 | 37,240 | +1,866 |
+| Throwing Dagger | 3,807 | 404 | +3,403 |
+| Spinning Edge, Gust Slash, Aeolian Edge, Armor Crush | 128,428 | 129,915 | -1,487 |
+| Kunai's Bane and Dokumori (how many enemies they reach) | 22,731 | 20,665 | +2,066 |
+| Everything else | | | -2,300 |
+
+`nin_top5.sh <logs> --by-action` prints it. Around the downtimes (`nin_profile.py --gaps`) the five make their mudras while
+the boss is away and come back with the Ninjutsu ready, spend Bunshin, Meisui, Tenri Jindo and Dream Within a Dream as the
+boss leaves or just before it returns, and reach for Forked Raiju before a gap.
+
+## How the button is pressed: lag, the queue, and Rabbit Medium
+
+Live, the Mudra status shows a moment after the press, and a GCD pressed in the last half second of a recast is queued as
+that press chose it. A rule file that says "no Mudra: press Ten" presses Ten twice, and the second makes a Rabbit Medium.
+The replay can press that way: `--press=MS` (the gap between presses), `--queue=500`, `--lag=MS` (statuses shown late).
+`nin_top5.sh <logs> stress` runs four settings. The fixture, with and without the waits that Wrath calls its anti-Rabbit
+option (`optLagGuard`):
+
+| Pressing | With the waits | Without |
+|---|---|---|
+| every step, no lag (the default) | -2.8%, 0 Rabbit Medium | the same |
+| a held key (33 ms), 150 ms lag | -2.9%, 0 | 1.0 a kill |
+| mashing every 250 ms, 200 ms lag | -5.4%, 0 | |
+| mashing every 400 ms, 300 ms lag | -6.6%, 0 | -37%, 30.8 a kill |
+
+The loss that remains with slow presses is stale decisions, not broken mudras.
 
 ## Two fixes to the world that the Ninja needed
 
 - **A target has to be there.** The replay took a boss as targetable from the log's flags. Dancing Mad keeps untouchable
   copies of its bosses on the field, and an FFLogs rebuild keeps a boss targetable after it leaves on a timer (Phase 4 ends
   5 s into Ultima Upsurge #2). The replay attacked for 33 s the real player couldn't, and area attacks hit three "enemies".
-  A Ninja's target and area targets now need a player's damage on them between 0.3 s ago and 2 s ahead. With it, Phase 4
+  A Ninja's target and area targets now need a player's damage on them between 0.3 s ago and 2 s ahead. An area attack
+  reaches an enemy whose centre is in its radius: the five players' area attacks really hit 257 enemies, that rule says 263,
+  and "hitbox edge in the radius" says 280. With it, Phase 4
   scores 48,270 against the logged 49,582; before, 57,000 against 48,000. The Samurai and Gunbreaker replays still use the
   flags.
 - **Limit Breaks.** The logged player's Limit Break (cast and animation lock) stops the replay as well.

@@ -13,13 +13,15 @@ using WrathCombo.CustomRules;
 ///
 ///   run       all|&lt;log&gt; nin [--me=HEX] [--rules=DIR] [--select=NIN_ST.json] [--set=a=b,...] [--ab=a=b,...] [--from=YYYYMMDD]
 ///             [--file=substr] [--zone=1363|any] [--min-active=60] [--until=P2] [--pos=geo|hit] [--tcj-break=0|1]
-///             [--detail] [--fires] [--idle] [--lost] [--by-action]
+///             [--press=MS] [--queue=500] [--lag=MS] [--detail] [--fires] [--idle] [--lost] [--by-action]
 ///   timeline  &lt;log&gt; &lt;pull&gt; nin [--me=HEX] [--from=s --to=s] [--trace] [--set=a=b,...] [--pos=...] [--model] [--gauge-dump=FILE]
 ///
 /// Score: potency x Kunai's Bane x Dokumori x other players' raid buffs. --pos: positionals from the log's geometry (geo) or
 /// always hit (hit); the default is hit for an FFLogs rebuild (Network_39999_*, no usable facing) and geo for a real ACT log.
 /// --tcj-break: Ten Chi Jin ends when the logged player moves (1, the default for a real ACT log) or never (0, the default for a
-/// rebuild, whose positions come only with events). --ab replays every pull a second
+/// rebuild, whose positions come only with events). --press / --queue / --lag: press the button every MS (default: every step),
+/// queue a GCD pressed within --queue of the recast's end, and show the rules your statuses --lag late (NinSim.PressEveryMs):
+/// a file that would make a Rabbit Medium live makes one here. --ab replays every pull a second
 /// time with those defines on top of --set. The "model check" lines count what the logged play did that the model says is
 /// impossible: near zero means the gauge, charges and procs follow the game.
 /// </summary>
@@ -125,7 +127,7 @@ internal static class NinCommands
     public sealed record NinRun(double Pot, double PotInKunai, int Gcds, Dictionary<string, int> Uses, Dictionary<string, int> InKunai, Dictionary<string, int> Fires,
         Dictionary<string, int> Lost, Dictionary<string, int> Violations, Dictionary<string, double> PhasePot, Dictionary<string, int> IdleMs, List<int> KunaiAt,
         int NinkiWasted, int KazematoiWasted, int RaijuLost, int MudrasBroken, int TcjBroken, int BunshinLeft, double MudraCapS, int PosMissed, int Positionals,
-        int Unmodelled, double ActiveMin, double BusyMin, double OutOfMeleeMin, Dictionary<string, double> PotBy, Dictionary<string, int> NoHit);
+        int Unmodelled, double ActiveMin, double BusyMin, double OutOfMeleeMin, Dictionary<string, double> PotBy, Dictionary<string, int> NoHit, int Rabbits, int QueuedFired, (int Actual, int ToEdge, int ToCentre) Aoe);
 
     private static NinRun Summarize(NinSim sim, World w) => new(
         sim.Damage.Sum(d => d.Potency * d.Mult), sim.Damage.Where(d => d.InKunai).Sum(d => d.Potency * d.Mult), sim.Gcds, new(sim.Uses), new(sim.UsesInKunai), new(sim.RuleFires),
@@ -135,12 +137,16 @@ internal static class NinCommands
         sim.NinkiWasted, sim.KazematoiWasted, sim.RaijuLost, sim.MudrasBroken, sim.TcjBroken, sim.BunshinLeft, sim.MudraCapMs / 1000.0,
         sim.Positionals.Count(p => p.Needed && !p.Geometry && !p.TrueNorth), sim.Positionals.Count, sim.Unmodelled,
         sim.AvailMs / 60000.0, sim.BusyMs / 60000.0, sim.OutOfMeleeMs / 60000.0,
-        sim.Damage.GroupBy(d => d.Name).ToDictionary(g => g.Key, g => g.Sum(d => d.Potency * d.Mult)), new(sim.NoHit));
+        sim.Damage.GroupBy(d => d.Name).ToDictionary(g => g.Key, g => g.Sum(d => d.Potency * d.Mult)), new(sim.NoHit), sim.Rabbits, sim.QueuedFired, sim.AoeCheck);
 
     /// <summary> Ten Chi Jin ends on logged movement: on for a real ACT log, off for an FFLogs rebuild (its positions come only with events). </summary>
     private static bool TcjBreak(string path) => Opt("tcj-break", Path.GetFileName(path).StartsWith("Network_39999") ? "0" : "1") == "1";
 
-    private static NinSim NewSim(World w, int gcd, string path) => new(w, gcd) { PosAlways = PosHit(path), TcjBreaksOnMove = TcjBreak(path) };
+    private static NinSim NewSim(World w, int gcd, string path) => new(w, gcd)
+    {
+        PosAlways = PosHit(path), TcjBreaksOnMove = TcjBreak(path),
+        PressEveryMs = int.Parse(Opt("press", "0")), QueueMs = int.Parse(Opt("queue", "500")), StatusLagMs = int.Parse(Opt("lag", "0")),
+    };
 
     private static (NinRun Run, NinSim Sim) Simulate(PullSummary s, World w, PullReplay r, string rulesDir, string set, int gcd, string path, bool trace = false, int from = 0, int to = 0)
     {
@@ -254,14 +260,18 @@ internal static class NinCommands
         string Losses(Func<Outcome, NinRun> pick) =>
             $"Ninki over the cap {R.Sum(o => pick(o).NinkiWasted) / n:0.0}, Kazematoi over the cap {R.Sum(o => pick(o).KazematoiWasted) / n:0.0}, Raiju stacks lost {R.Sum(o => pick(o).RaijuLost) / n:0.0}, " +
             $"Bunshin stacks unused {R.Sum(o => pick(o).BunshinLeft) / n:0.0}, mudras broken {R.Sum(o => pick(o).MudrasBroken) / n:0.0}, Ten Chi Jin broken by movement {R.Sum(o => pick(o).TcjBroken) / n:0.0}, " +
-            $"both mudra charges up {R.Sum(o => pick(o).MudraCapS) / n:0} s, positionals missed {R.Sum(o => pick(o).PosMissed) / n:0.0} of {R.Sum(o => pick(o).Positionals) / n:0.0}";
+            $"both mudra charges up {R.Sum(o => pick(o).MudraCapS) / n:0} s, positionals missed {R.Sum(o => pick(o).PosMissed) / n:0.0} of {R.Sum(o => pick(o).Positionals) / n:0.0}, " +
+            $"Rabbit Medium {R.Sum(o => pick(o).Rabbits) / n:0.0}";
         Console.WriteLine($"\nlosses per pull, rules:  {Losses(o => o.Base)}");
         Console.WriteLine($"                 logged: {Losses(o => o.Real)}");
         Console.WriteLine($"time per pull: active {R.Sum(o => o.Base.ActiveMin) / n:0.00} min; GCD rolling rules {100 * R.Sum(o => o.Base.BusyMin) / R.Sum(o => o.Base.ActiveMin):0.0}%; out of melee (the logged position) {100 * R.Sum(o => o.Base.OutOfMeleeMin) / R.Sum(o => o.Base.ActiveMin):0.0}%");
+        if (Opt("press", "0") != "0" || Opt("lag", "0") != "0")
+            Console.WriteLine($"pressing: every {Opt("press", "0")} ms, queue {Opt("queue", "500")} ms, statuses seen {Opt("lag", "0")} ms late; presses that went out from the queue per pull {R.Sum(o => o.Base.QueuedFired) / n:0}");
         Console.WriteLine($"Kunai's Bane at (s): rules  {string.Join(" ", R[0].Base.KunaiAt.Select(t => $"{t / 1000.0:0}"))}");
         Console.WriteLine($"   ({R[0].Key} {R[0].Name})  logged {string.Join(" ", R[0].Real.KunaiAt.Select(t => $"{t / 1000.0:0}"))}");
         var viol = R.SelectMany(o => o.Real.Violations).GroupBy(kv => kv.Key).Select(g => $"{g.Key} x{g.Sum(x => x.Value)}").ToList();
         Console.WriteLine($"model check (the logged play through the model, {R.Count} pulls): {(viol.Count == 0 ? "nothing impossible" : string.Join("; ", viol))}");
+        Console.WriteLine($"area attacks (logged): enemies really hit {R.Sum(o => o.Real.Aoe.Actual)}; by centre in the radius (the model's rule) {R.Sum(o => o.Real.Aoe.ToCentre)}, by hitbox edge {R.Sum(o => o.Real.Aoe.ToEdge)}");
         var noHit = R.SelectMany(o => o.Real.NoHit).GroupBy(kv => kv.Key).Select(g => $"{g.Key} x{g.Sum(x => x.Value)}").ToList();
         if (noHit.Count > 0) Console.WriteLine($"logged attacks with no damage in the log (not scored): {string.Join(", ", noHit)}");
         var simViol = R.SelectMany(o => o.Base.Violations).GroupBy(kv => kv.Key).Select(g => $"{g.Key} x{g.Sum(x => x.Value)}").ToList();

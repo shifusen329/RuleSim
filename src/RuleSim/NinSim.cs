@@ -93,6 +93,19 @@ internal sealed class NinSim : IRuleRuntime
     private static readonly Dictionary<string, int> LimitBreaks = new(StringComparer.OrdinalIgnoreCase) { ["Braver"] = 2000, ["Bladedance"] = 3000, ["Chimatsuri"] = 4500 };
     private readonly List<(int From, int To)> lbLocks = new();
     public int LimitBreakMs;
+    /// <summary>
+    ///     How the button is really pressed (all off by default, so a press at every step sees the game's state at once, as in the
+    ///     other replays). PressEveryMs: the gap between presses (a held key repeats about every 33 ms; mashing is 150 to 300).
+    ///     QueueMs: a weaponskill, mudra or Ninjutsu pressed this close to the end of the recast is queued, and what goes out is
+    ///     what that press chose, not what the rules would say when it fires. StatusLagMs: how long after an action the rules (and
+    ///     the game's own button swaps) still see your statuses as they were. Together they are what makes a second Ten after
+    ///     the first a Rabbit Medium live: the Mudra status hasn't shown, the rules say Ten again, and the queue fires it.
+    /// </summary>
+    public int PressEveryMs, QueueMs = 500, StatusLagMs;
+    private int nextPressAt = int.MinValue;
+    private (uint Id, string Rule, Actor? Target)? queued;
+    private readonly Dictionary<uint, (int At, bool Had, int Stacks, int Expire)> prior = new();
+    public int Rabbits, QueuedFired;
     public bool InLimitBreak => LimitBreakLock && lbLocks.Any(l => T >= l.From && T < l.To);
 
     // gauge
@@ -233,8 +246,15 @@ internal sealed class NinSim : IRuleRuntime
 
     public bool Has(uint status) => self.TryGetValue(status, out var s) && s.Expire > T;
     public double Left(uint status) => self.TryGetValue(status, out var s) && s.Expire > T ? (s.Expire - T) / 1000.0 : 0;
-    private void Give(uint status, int ms, int stacks = 0) => self[status] = (T + ms, stacks);
-    private void Drop(uint status) => self.Remove(status);
+    private void Mark(uint status) { if (StatusLagMs > 0) prior[status] = (T, Has(status), StacksOf(status), self.TryGetValue(status, out var s) ? s.Expire : 0); }
+    private void Give(uint status, int ms, int stacks = 0) { Mark(status); self[status] = (T + ms, stacks); }
+    private void Drop(uint status) { Mark(status); self.Remove(status); }
+
+    // What the client shows (the rules and the game's button swaps read this): the state from before a change for StatusLagMs after it.
+    private bool Lagging(uint status, out (int At, bool Had, int Stacks, int Expire) p) => prior.TryGetValue(status, out p) && StatusLagMs > 0 && T < p.At + StatusLagMs;
+    public bool Sees(uint status) => Lagging(status, out var p) ? p.Had && p.Expire > T : Has(status);
+    public int SeesStacks(uint status) => Lagging(status, out var p) ? (p.Had && p.Expire > T ? p.Stacks : 0) : StacksOf(status);
+    public double SeesLeft(uint status) => Lagging(status, out var p) ? (p.Had && p.Expire > T ? (p.Expire - T) / 1000.0 : 0) : Left(status);
     private int StacksOf(uint status) => status switch
     {
         NS.Bunshin => Has(NS.Bunshin) ? BunshinStacks : 0,
@@ -244,6 +264,7 @@ internal sealed class NinSim : IRuleRuntime
 
     public int MudraFlags => StacksOf(NS.Mudra);
     public int TcjFlags => StacksOf(NS.TenChiJin);
+    private int SeenTcjFlags => SeesStacks(NS.TenChiJin);
     public int MudraCharges => cds[NA.Ten].Charges(T);
 
     /// <summary> 1 Ten, 2 Chi, 3 Jin for a mudra or a Ten Chi Jin Ninjutsu's button; 0 otherwise. </summary>
@@ -264,14 +285,18 @@ internal sealed class NinSim : IRuleRuntime
     }
 
     /// <summary> What Ninjutsu is right now (Wrath's JutsuFromFlags): 0 with no mudra made. </summary>
-    public uint CurrentJutsu()
+    public uint CurrentJutsu() => JutsuOf(Sees(NS.Mudra), SeesStacks(NS.Mudra), Sees(NS.Kassatsu));
+
+    /// <summary> The same for the server's state: what a Ninjutsu press really casts. </summary>
+    private uint TrueJutsu() => JutsuOf(Has(NS.Mudra), MudraFlags, Has(NS.Kassatsu));
+
+    private static uint JutsuOf(bool mudra, int flags, bool kassatsu)
     {
-        if (!Has(NS.Mudra)) return 0;
-        var flags = MudraFlags;
+        if (!mudra) return 0;
         if (flags == 255) return NA.Rabbit;
         var (a, b, c) = Split(flags);
         if (c != 0) return c == 1 ? NA.Huton : c == 2 ? NA.Doton : NA.Suiton;
-        if (b != 0) return b == 1 ? (Has(NS.Kassatsu) ? NA.GokaMekkyaku : NA.Katon) : b == 2 ? NA.Raiton : Has(NS.Kassatsu) ? NA.HyoshoRanryu : NA.Hyoton;
+        if (b != 0) return b == 1 ? (kassatsu ? NA.GokaMekkyaku : NA.Katon) : b == 2 ? NA.Raiton : kassatsu ? NA.HyoshoRanryu : NA.Hyoton;
         return a != 0 ? NA.FumaShuriken : 0;
     }
 
@@ -335,14 +360,19 @@ internal sealed class NinSim : IRuleRuntime
         W.R.Actors.Where(a => a.Kind is ActorKind.Boss or ActorKind.Enemy && a.MaxHp > 0 && a.IsPresent(T) && a.IsTargetable(T) && !a.IsHidden(T) && Hittable(a));
 
     /// <summary> The target and the enemies within r yalms of it (to their hitbox edge). </summary>
-    private List<Actor> Around(Actor target, double r)
+    private List<Actor> Around(Actor target, double r, bool toEdge = AoeToEdge)
     {
         var l = new List<Actor> { target };
         if (r <= 0) return l;
         var at = W.Pos(target, Math.Max(0, T));
-        l.AddRange(Enemies().Where(e => e.Id != target.Id && System.Numerics.Vector2.Distance(at, W.Pos(e, Math.Max(0, T))) - World.Radius(e) <= r));
+        l.AddRange(Enemies().Where(e => e.Id != target.Id && System.Numerics.Vector2.Distance(at, W.Pos(e, Math.Max(0, T))) - (toEdge ? World.Radius(e) : 0) <= r));
         return l;
     }
+
+    /// <summary> Area attacks reach an enemy whose hitbox edge is in the radius (true) or whose centre is (false); AoeCheck says which fits the log. </summary>
+    public const bool AoeToEdge = false;   // the five top Ninjas' kills: 257 enemies really hit; centre 263, edge 280
+    /// <summary> ReplayLogged's check of that: enemies the logged area attacks really hit, and what each rule would have said. </summary>
+    public (int Actual, int ToEdge, int ToCentre) AoeCheck;
 
     public bool DebuffOn(Actor? t, uint status) => TargetLeft(t, status) > 0;
     public double TargetLeft(Actor? t, uint status) => t is not null && onTarget.TryGetValue((t.Id, status), out var e) && e > T ? (e - T) / 1000.0 : 0;
@@ -373,21 +403,21 @@ internal sealed class NinSim : IRuleRuntime
             case NA.Assassinate: return NA.DreamWithinADream;
             case NA.Mug: return NA.Dokumori;
             case NA.TrickAttack: return NA.KunaisBane;
-            case NA.Bhavacakra: return Has(NS.Higi) ? NA.ZeshoMeppo : id;
-            case NA.HellfrogMedium: return Has(NS.Higi) ? NA.DeathfrogMedium : id;
-            case NA.TenChiJin: return Has(NS.TenriJindoReady) && !Has(NS.TenChiJin) ? NA.TenriJindo : id;
+            case NA.Bhavacakra: return Sees(NS.Higi) ? NA.ZeshoMeppo : id;
+            case NA.HellfrogMedium: return Sees(NS.Higi) ? NA.DeathfrogMedium : id;
+            case NA.TenChiJin: return Sees(NS.TenriJindoReady) && !Sees(NS.TenChiJin) ? NA.TenriJindo : id;
             case NA.Ninjutsu: return CurrentJutsu() is var j and not 0 ? j : id;
             case NA.Ten or NA.Chi or NA.Jin:
             {
                 var m = MudraOf(id);
-                if (Has(NS.TenChiJin))
+                if (Sees(NS.TenChiJin))
                 {
-                    var (a, b, _) = Split(TcjFlags);
+                    var (a, b, _) = Split(SeenTcjFlags);
                     if (a == 0) return m == 1 ? NA.TcjFumaTen : m == 2 ? NA.TcjFumaChi : NA.TcjFumaJin;
                     if (b == 0) return m == 1 ? NA.TcjKaton : m == 2 ? NA.TcjRaiton : NA.TcjHyoton;
                     return m == 1 ? NA.TcjHuton : m == 2 ? NA.TcjDoton : NA.TcjSuiton;
                 }
-                return Has(NS.Mudra) || Has(NS.Kassatsu) ? (m == 1 ? NA.TenCombo : m == 2 ? NA.ChiCombo : NA.JinCombo) : id;
+                return Sees(NS.Mudra) || Sees(NS.Kassatsu) ? (m == 1 ? NA.TenCombo : m == 2 ? NA.ChiCombo : NA.JinCombo) : id;
             }
             default: return id;
         }
@@ -398,40 +428,48 @@ internal sealed class NinSim : IRuleRuntime
     ///     cooldowns, Ninki, the Ready statuses, the mudra state. Range and the GCD aren't part of it. With Ten Chi Jin up only its
     ///     own Ninjutsu are usable.
     /// </summary>
-    public bool ActionReady(uint id)
+    public bool ActionReady(uint id) => Usable(id, false);
+
+    /// <summary> server: by the real state (what the game accepts when the press arrives); otherwise by what the client shows. </summary>
+    private bool Usable(uint id, bool server)
     {
         if (id == 0) return false;
         if (id >= 1_000_000) return true;
-        id = OriginalHook(id);
+        if (!server) id = OriginalHook(id);
         if (!Defs.TryGetValue(id, out var d)) return false;
         if (W.Dead(W.Me, T)) return false;
-        var tcj = Has(NS.TenChiJin);
+        bool H(uint st) => server ? Has(st) : Sees(st);
+        var tcj = H(NS.TenChiJin);
         if (NA.TcjJutsus.Contains(id))
         {
             if (!tcj) return false;
-            var (a, b, c) = Split(TcjFlags);
+            var flags = server ? TcjFlags : SeenTcjFlags;
+            var (a, b, c) = Split(flags);
             var step = a == 0 ? 1 : b == 0 ? 2 : c == 0 ? 3 : 4;
             var want = id is NA.TcjFumaTen or NA.TcjFumaChi or NA.TcjFumaJin ? 1 : id is NA.TcjKaton or NA.TcjRaiton or NA.TcjHyoton ? 2 : 3;
-            return step == want && !UsedIn(TcjFlags, MudraOf(id));
+            return step == want && !UsedIn(flags, MudraOf(id));
         }
         if (tcj) return false;
         var usable = id switch
         {
-            NA.Ten or NA.Chi or NA.Jin => cds[NA.Ten].Charges(T) >= 1,
-            NA.TenCombo or NA.ChiCombo or NA.JinCombo => Has(NS.Mudra) || Has(NS.Kassatsu),
-            NA.PhantomKamaitachi => Has(NS.PhantomReady),
-            NA.ForkedRaiju or NA.FleetingRaiju => StacksOf(NS.RaijuReady) > 0,
+            // The server takes a charged mudra as the combo one while Mudra or Kassatsu is up (that is the Rabbit Medium case).
+            NA.Ten or NA.Chi or NA.Jin => cds[NA.Ten].Charges(T) >= 1 || server && (Has(NS.Mudra) || Has(NS.Kassatsu)),
+            NA.TenCombo or NA.ChiCombo or NA.JinCombo => H(NS.Mudra) || H(NS.Kassatsu),
+            NA.PhantomKamaitachi => H(NS.PhantomReady),
+            NA.ForkedRaiju or NA.FleetingRaiju => (server ? StacksOf(NS.RaijuReady) : SeesStacks(NS.RaijuReady)) > 0,
             NA.Bunshin => Ninki >= 50,
             NA.Bhavacakra or NA.HellfrogMedium => Ninki >= 50,
-            NA.ZeshoMeppo or NA.DeathfrogMedium => Ninki >= 50 && Has(NS.Higi),
-            NA.TenChiJin => !Has(NS.Kassatsu) && !Has(NS.Mudra) && T >= 0,
-            NA.TenriJindo => Has(NS.TenriJindoReady),
-            NA.Meisui => Has(NS.ShadowWalker) && T >= 0,
-            NA.KunaisBane => Has(NS.ShadowWalker),
+            NA.ZeshoMeppo or NA.DeathfrogMedium => Ninki >= 50 && H(NS.Higi),
+            NA.TenChiJin => !H(NS.Kassatsu) && !H(NS.Mudra) && T >= 0,
+            NA.TenriJindo => H(NS.TenriJindoReady),
+            NA.Meisui => H(NS.ShadowWalker) && T >= 0,
+            NA.KunaisBane => H(NS.ShadowWalker),
             NA.Hide => T < 0,
-            _ => !NA.Jutsus.Contains(id) || CurrentJutsu() == id,
+            // A Ninjutsu named by its own id must be the one the mudras make; the server casts whatever they make.
+            _ => !NA.Jutsus.Contains(id) || (server ? TrueJutsu() != 0 : CurrentJutsu() == id),
         };
         if (!usable) return false;
+        if (NA.Mudras.Contains(id)) return true;
         return !cds.TryGetValue(CdKey(id), out var cd) || cd.Charges(T) >= 1;
     }
 
@@ -548,9 +586,22 @@ internal sealed class NinSim : IRuleRuntime
 
     public void Press(IReadOnlyList<CompiledRuleSet> files)
     {
-        if (W.Dead(W.Me, T)) return;
-        if (SamSim.Incapacitated(W, T) is not null || InLimitBreak) return;
+        if (W.Dead(W.Me, T) || SamSim.Incapacitated(W, T) is not null || InLimitBreak) { queued = null; return; }
         UpdateRaidWindow();
+        // A queued action goes out the moment the recast and the animation lock allow, as the press that queued it chose it.
+        if (queued is { } q && T >= GcdReadyAt && T >= LockUntil)
+        {
+            queued = null;
+            pendingTarget = q.Target;
+            if (T >= 0) QueuedFired++;
+            Execute(OriginalHook(q.Id), q.Rule + " [queued]");
+            return;
+        }
+        if (PressEveryMs > 0)
+        {
+            if (T < nextPressAt) return;
+            nextPressAt = T + PressEveryMs;
+        }
         pendingTarget = null;
         uint a = 0;
         var rule = "-";
@@ -562,34 +613,47 @@ internal sealed class NinSim : IRuleRuntime
         }
         if (a == 0) { a = Trigger; rule = "(no rule: the button's own action)"; }
         a = OriginalHook(a);
-
-        var gcdFree = T >= GcdReadyAt;
         if (Trace && T >= TraceFrom && T <= TraceTo && (a, rule) != lastChoice)
         {
             lastChoice = (a, rule);
             Console.WriteLine($"   trace {SageSim.F(T)} -> {(Defs.TryGetValue(a, out var dd) ? dd.Name : a.ToString())} ({rule}) gcdRem={Math.Max(0, GcdReadyAt - T)} lock={Math.Max(0, LockUntil - T)} moving={W.Moving(T)} tgt={Target?.Name ?? "none"} dist={Dist(Target):0.0} {AngleTo(Target)} ready={ActionReady(a)} {State()}");
         }
+        Execute(a, rule);
+    }
+
+    /// <summary> One press of the (already adjusted) action: used now, queued for the end of the recast, or nothing. </summary>
+    private void Execute(uint a, string rule)
+    {
+        var gcdFree = T >= GcdReadyAt;
         if (!Defs.TryGetValue(a, out var d)) { Unmodelled++; if (gcdFree) AddIdle($"unmodelled action {a}", rule); return; }
-        if (d.Kind == AKind.Wait) { if (gcdFree) AddIdle("Wait", rule); return; }
+        if (d.Kind == AKind.Wait) { if (gcdFree) AddIdle("Wait", rule); return; }   // pressing nothing leaves the queue as it is
         var target = pendingTarget ?? Target;
         if (d.Kind == AKind.Ogcd)
         {
-            if (T < LockUntil || !ActionReady(a)) return;
+            if (T < LockUntil || !Usable(a, true)) return;
             if (d.NeedsTarget && (target is null || target.IsPlayer || Dist(target) > d.Range)) { if (gcdFree) AddIdle($"out of range: {d.Name}", rule); return; }
             Resolve(d, d.NeedsTarget ? target : W.Me, rule, null);
             LockUntil = T + 600;
             Weaves++;
             return;
         }
-        if (!gcdFree) return;
-        if (T < LockUntil) { AddIdle("ability animation lock past the GCD", rule); return; }
-        if (!ActionReady(a)) { AddIdle($"not ready: {d.Name}", rule); return; }
+        if (!gcdFree || T < LockUntil)
+        {
+            // Not yet: the game queues it when the recast is nearly done and the client thinks it usable.
+            if (PressEveryMs > 0 && Math.Max(GcdReadyAt, LockUntil) - T <= QueueMs && ActionReady(a) && !rule.EndsWith("[queued]")) queued = (a, rule, pendingTarget);
+            else if (gcdFree) AddIdle("ability animation lock past the GCD", rule);
+            return;
+        }
+        if (!Usable(a, true)) { AddIdle($"not ready: {d.Name}", rule); return; }
         if (d.NeedsTarget && (target is null || target.IsPlayer || Dist(target) > d.Range)) { AddIdle($"out of range: {d.Name}", rule); return; }
+        // The server casts what the mudras really make, whatever the client showed on the button.
+        if (NA.Jutsus.Contains(d.Id) && TrueJutsu() is var real and not 0 && real != d.Id) d = Defs[real];
         var mudra = NA.Mudras.Contains(d.Id);
         Weaves = 0;
         GcdReadyAt = T + (d.RecastMs > 0 ? d.RecastMs : GcdMs);
         LockUntil = T + (mudra ? 350 : 600);
         if (!mudra) { if (T >= 0) Gcds++; if (d.RecastMs == SkillSpeedGcd) LastGcdAt = T; }
+        if (d.Id == NA.Rabbit && T >= 0) Rabbits++;
         Resolve(d, d.NeedsTarget ? target : W.Me, rule, null);
     }
 
@@ -877,6 +941,8 @@ internal sealed class NinSim : IRuleRuntime
                 NoHit[d.Name] = NoHit.GetValueOrDefault(d.Name) + 1;
                 continue;
             }
+            if (d.Aoe > 0 && damaged.Count > 0 && tgt is { IsPlayer: false } && T >= 0)
+                AoeCheck = (AoeCheck.Actual + damaged.Count, AoeCheck.ToEdge + Around(tgt, d.Aoe, true).Count, AoeCheck.ToCentre + Around(tgt, d.Aoe, false).Count);
             Resolve(d, d.NeedsTarget ? tgt : W.Me, "logged", damaged.Count > 0 ? damaged : null);
         }
         if (endMs > T) Advance(endMs - T);
@@ -952,11 +1018,11 @@ internal sealed class NinSim : IRuleRuntime
         F("combo", Act, 1, a => { var id = a[0].Id; return () => B(ComboTimer > 0 && ComboAction == id); });
         F("enemies", Act, 1, a => { var id = a[0].Id; return () => Target is { } t ? Around(t, Defs.TryGetValue(OriginalHook(id), out var d) && d.Aoe > 0 ? d.Aoe : 5).Count : 0; });
         F("hook", Act, 1, a => { var id = a[0].Id; return () => OriginalHook(id); });
-        F("buff", St, 1, a => { var id = a[0].Id; return () => B(Has(id)); });
-        F("buffTime", St, 1, a => { var id = a[0].Id; return () => Left(id); });
-        F("buffStacks", St, 1, a => { var id = a[0].Id; return () => StacksOf(id); });
-        F("buffAny", St, 1, a => { var id = a[0].Id; return () => B(Has(id) || W.OthersHave(W.Me, id, T)); });
-        F("buffAnyTime", St, 1, a => { var id = a[0].Id; return () => Math.Max(Left(id), W.OthersTime(W.Me, id, T)); });
+        F("buff", St, 1, a => { var id = a[0].Id; return () => B(Sees(id)); });
+        F("buffTime", St, 1, a => { var id = a[0].Id; return () => SeesLeft(id); });
+        F("buffStacks", St, 1, a => { var id = a[0].Id; return () => SeesStacks(id); });
+        F("buffAny", St, 1, a => { var id = a[0].Id; return () => B(Sees(id) || W.OthersHave(W.Me, id, T)); });
+        F("buffAnyTime", St, 1, a => { var id = a[0].Id; return () => Math.Max(SeesLeft(id), W.OthersTime(W.Me, id, T)); });
         F("debuff", St, 1, a => { var id = a[0].Id; return () => B(DebuffOn(Target, id)); });
         F("debuffTime", St, 1, a => { var id = a[0].Id; return () => TargetLeft(Target, id); });
         F("debuffAny", St, 1, a => { var id = a[0].Id; return () => Target is { } t ? B(DebuffOn(t, id) || W.OthersHave(t, id, T)) : 0; });

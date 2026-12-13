@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """How a Ninja plays Dancing Mad, from ACT logs or FFLogs fights rebuilt by fflogs_pull.sh (2026-12-13).
 
-  nin_profile.py <log> [...] [--me id] [--min 600] [--timeline] [--from s] [--to s] [--windows] [--defs] [--quiet]
+  nin_profile.py <log> [...] [--me id] [--min 600] [--timeline] [--from s] [--to s] [--windows] [--gaps] [--defs] [--quiet]
 
 User, 2026-12-13: "pull the built in ruleset for the NIN Simple Mode - Single Target and prepare to write DMU_Mit_NIN.json
 and an optimized NIN_ST.json". This is the measuring side: what the five top FFLogs Ninjas press, in the terms a rule file
@@ -14,6 +14,8 @@ needs. One section per pull of the log's own player (or --me) on Ninja that last
     it, and (--windows) every action pressed inside it in order;
   - Ninjutsu by kind, split into inside and outside Kunai's Bane, and how long two mudra charges sat unused;
   - Armor Crush / Aeolian Edge counts, Raiju by kind, Throwing Dagger;
+  - (--gaps) around each gap of 5 s or more: the last 13 s before it, what was pressed during it (seconds before the
+    first GCD back), and the first 16 s after;
   - (--defs) Feint, Shade Shift, Second Wind, Bloodbath, True North and Shukuchi: when, against the boss cast before
     (name #n + s) and the next cast to start;
   - (--timeline) everything in order with the boss's casts, between --from and --to.
@@ -225,6 +227,17 @@ def main():
             print('  Ninjutsu inside / outside Kunai\'s Bane: ' + ', '.join(
                 f'{nm} {sum(1 for r, x in acts if x == nm and inside(r))}/{sum(1 for r, x in acts if x == nm and not inside(r))}'
                 for nm in sorted(NINJUTSU) if counts[nm]))
+            if '--gaps' in flags:
+                # Around each gap of 5 s+: what went out before the target left, what was made during it, and the re-opener.
+                print('  around each gap of 5 s+ (before | during | after):')
+                for a, b in long_gaps:
+                    before = [nm for r, nm in acts if a - 13 <= r <= a + 0.05 and nm not in MUDRA]
+                    during = [f'{nm}@{r - b:+.1f}' for r, nm in acts if a + 0.05 < r < b - 0.05]
+                    after = [nm for r, nm in acts if b - 0.05 <= r <= b + 16 and nm not in MUDRA]
+                    print(f'    {clock(a)}-{clock(b)} ({b - a:.1f} s)')
+                    print(f'       before: {" > ".join(before)}')
+                    print(f'       during: {", ".join(during) if during else "-"}')
+                    print(f'       after:  {" > ".join(after)}')
             if '--defs' in flags:
                 print('  defensives and movement:')
                 for r, nm in acts:

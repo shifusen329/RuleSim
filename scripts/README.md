@@ -105,6 +105,11 @@ Shareable analysis and run scripts (the user, 2026-11-03: every shareable script
   inside and outside the window, seconds with both mudra charges up, and (`--defs`) Feint, Shade Shift, Second Wind,
   Bloodbath, True North and Shukuchi against the boss cast before and after. Reads ACT logs and FFLogs fights rebuilt by
   `fflogs_pull.sh` (2026-12-13: the five top FFLogs Ninjas, before writing NIN_ST.json and DMU_Mit_NIN.json).
+- `nin_top5.sh <folder of rebuilt logs> [stress] [RuleSim args]`: replays the five top FFLogs Ninjas' Dancing Mad kills
+  through a Ninja rule file (default WrathCombo's `NIN_ST.json`; `--rules=<RuleSim>/fixtures/nin --select=NIN_Simple.json`
+  for the Simple Mode fixture) and prints the rules against each player's own play; `--ab=define=value` for an A/B,
+  `--by-action` for the gap by action. `stress` runs the file pressed four ways (held key and mashing, with status lag)
+  and counts the Rabbit Mediums.
 - `nin_gauge_check.py <ACT log> <player id> <gauge dump> [...] [--show 20]`: checks the Ninja model (`NinSim.cs`) against
   the game's own gauge. The dumps come from `RuleSim.dll timeline <log> <pull> nin --me=<id> --gauge-dump=FILE` (the logged
   play run through the model); the log's type-31 lines hold the real Ninki and Kazematoi. Compares the change each action

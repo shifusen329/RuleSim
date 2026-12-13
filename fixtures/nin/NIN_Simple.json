@@ -31,7 +31,9 @@
     "wantSuiton": "!buff(ShadowWalker) && trickCd <= 18",
     // NinkiPool()
     "ninkiPool": "if(mugCd < 5, 60, if(cd(Bunshin) < 15, 85, if(trickUp, 50, if(buff(Bunshin), if(combo(GustSlash), 65, 85), if(combo(GustSlash), 80, 90)))))",
-    "prepull": "!inCombat && countdown > 0"
+    "prepull": "!inCombat && countdown > 0",
+    // 1: the rules below that wait for the Mudra status after a mudra press. 0 shows what happens without them.
+    "optLagGuard": "1"
   },
 
   "rules": [
@@ -42,12 +44,19 @@
     { "name": "Ten Chi Jin (nothing else)", "action": "Wait", "when": "tcj" },
 
     // The countdown (Advanced Mode's openers): Suiton made from 6.5 s and cast at 0.9 s, then Kassatsu.
-    { "name": "Pre-pull: Ten", "action": "Ten", "when": "prepull && !inMudra && !buff(ShadowWalker) && countdown <= 6.5 && countdown > 1.5" },
-    { "name": "Pre-pull: Chi", "action": "ChiCombo", "checkReady": false, "when": "prepull && flags == 1" },
-    { "name": "Pre-pull: Jin", "action": "JinCombo", "checkReady": false, "when": "prepull && flags == 9" },
+    { "name": "Pre-pull: Ten", "action": "Ten", "when": "prepull && !inMudra && !buff(ShadowWalker) && countdown <= 6.5 && countdown > 1.5 && !justUsed(Ten, 0.45)" },
+    { "name": "Pre-pull: Chi", "action": "ChiCombo", "checkReady": false, "when": "prepull && flags == 1 && !justUsed(ChiCombo, 0.45)" },
+    { "name": "Pre-pull: Jin", "action": "JinCombo", "checkReady": false, "when": "prepull && flags == 9 && !justUsed(JinCombo, 0.45)" },
     { "name": "Pre-pull: Suiton", "action": "Ninjutsu", "hook": true, "checkReady": false, "when": "prepull && flags == 57 && countdown <= 0.9" },
     { "name": "Pre-pull: Kassatsu", "action": "Kassatsu", "when": "prepull && buff(ShadowWalker)" },
     { "name": "Pre-pull: hold", "action": "Wait", "when": "prepull" },
+
+    // BlockDueToLag (Wrath's "anti-Rabbit" option): a mudra was just pressed and the Mudra status doesn't show it yet.
+    // The press does nothing, so the same mudra isn't queued a second time (--press / --lag in the replay).
+    { "name": "Mudra pressed, status not shown yet (first)", "action": "Wait", "when": "optLagGuard && !inMudra && (justUsed(Ten, 0.45) || justUsed(TenCombo, 0.45))" },
+    { "name": "Mudra pressed, status not shown yet (Chi)", "action": "Wait", "when": "optLagGuard && flags == 1 && justUsed(ChiCombo, 0.45)" },
+    { "name": "Mudra pressed, status not shown yet (Jin)", "action": "Wait", "when": "optLagGuard && (flags == 1 || flags == 9) && justUsed(JinCombo, 0.45)" },
+    { "name": "Ninjutsu pressed, Mudra still shown", "action": "Wait", "when": "optLagGuard && inMudra && (justUsed(Raiton, 0.45) || justUsed(Suiton, 0.45) || justUsed(HyoshoRanryu, 0.45) || justUsed(FumaShuriken, 0.45))" },
 
     // A Ninjutsu in progress (MudraCasting.ContinueCurrentMudra).
     { "name": "Ninjutsu (Hyosho Ranryu, Suiton, or clear a failed mudra)", "action": "Ninjutsu", "hook": true, "checkReady": false, "when": "inMudra && (flags == 13 || flags == 57 || flags == 255)" },

@@ -568,6 +568,8 @@ internal static class SamCommands
         Row("cast cancels", rs.Sum(r => r.X.Sim.Cancels), rs.Sum(r => r.Act.Cancels));
         Row("Kenki wasted", rs.Sum(r => r.X.Sim.KenkiWasted), 0);
         Row("Meditation wasted", rs.Sum(r => r.X.Sim.MeditationWasted), 0);
+        Row("Meditate presses (rules)", rs.Sum(r => r.X.Sim.MeditatePresses), 0);
+        Row("Meditate ticks (rules; 10 Kenki and a stack each)", rs.Sum(r => r.X.Sim.MeditateTicksTotal), 0);
         Row("Kenki gained per minute", rs.Sum(r => r.X.Sim.KenkiGained) / mins, 0, "0.0");
         Row("Kenki spent per minute", rs.Sum(r => r.X.Sim.KenkiSpent) / mins, 0, "0.0");
         Console.WriteLine("   rules' Kenki wasted by source: " + string.Join(", ", rs.SelectMany(r => r.X.Sim.KenkiWastedBy).GroupBy(k => k.Key).Select(g => $"{g.Key} {g.Sum(k => k.Value)}")));

@@ -95,6 +95,23 @@ internal sealed class SamSim : IRuleRuntime
     private readonly Dictionary<uint, (int Expire, int Stacks)> self = new();
     private readonly Dictionary<(uint Target, uint Status), int> onTarget = new();
     private int lastMovingAt = int.MinValue, movingSince = int.MinValue;
+    // Meditate's channel (status 1231, up to 15 s): 10 Kenki and a Meditation stack every 3 s in combat, ended by a move or
+    // any other action. Ticks are counted from the press (the game's come on its own 3 s clock, so this is the floor).
+    private const uint MeditateStatus = 1231;
+    private int meditateStart = int.MinValue, meditateTicks;
+    public int MeditateTicksTotal, MeditatePresses;
+    private void EndMeditate() { if (meditateStart != int.MinValue) { meditateStart = int.MinValue; Drop(MeditateStatus); } }
+    private void MeditateTick()
+    {
+        if (meditateStart == int.MinValue) return;
+        if (W.Moving(T)) { EndMeditate(); return; }
+        while (meditateTicks < 5 && T >= meditateStart + 3000 * (meditateTicks + 1))
+        {
+            meditateTicks++; MeditateTicksTotal++;
+            AddKenki(10, "Meditate"); AddMeditation();
+        }
+        if (T >= meditateStart + 15000) EndMeditate();
+    }
     private bool wasDead;
     private int? windowStart;
     private bool inWindow;
@@ -201,6 +218,8 @@ internal sealed class SamSim : IRuleRuntime
         new(SA.LegSweep, "Leg Sweep", AKind.Ogcd, CooldownMs: 40000),
         new(SA.ArmsLength, "Arm's Length", AKind.Ogcd, Range: 0, CooldownMs: 120000),
         new(SA.Sprint, "Sprint", AKind.Ogcd, Range: 0, CooldownMs: 60000),
+        // Meditate (2026-12-13): a 60 s ability that needs the GCD free and starts it; see MeditateTick.
+        new(SA.Meditate, "Meditate", AKind.Ogcd, Range: 0, CooldownMs: 60000),
         new(SA.Wait, "Wait", AKind.Wait),
     }.ToDictionary(d => d.Id);
 
@@ -469,7 +488,7 @@ internal sealed class SamSim : IRuleRuntime
         {
             if (Cast is { } c) { Log.Add(new SimEvent(T, $"(cast lost: died) {c.Def.Name}", "", c.Rule)); Cast = null; Gcds--; }
             // Death clears the gauge (the user's logs show Kenki to 0), your statuses and your effects on enemies.
-            self.Clear(); onTarget.Clear();
+            self.Clear(); onTarget.Clear(); meditateStart = int.MinValue;
             foreach (var d in Dots.Where(d => d.EndedAt > T)) { d.EndedAt = Math.Max(T, d.Land); d.Why = "died"; }
             Kenki = Meditation = MeikyoStacks = 0; Setsu = Getsu = Ka = false; KaeshiNamiUntil = int.MinValue; ComboUntil = int.MinValue;
             Log.Add(new SimEvent(T, "DIED", "", ""));
@@ -506,6 +525,7 @@ internal sealed class SamSim : IRuleRuntime
 
         if (W.Moving(T)) { if (movingSince == int.MinValue) movingSince = T; lastMovingAt = T; }
         else movingSince = int.MinValue;
+        MeditateTick();
 
         // Target change: the brief has Higanbana lost when the target changes.
         var tgt = Target;
@@ -633,6 +653,18 @@ internal sealed class SamSim : IRuleRuntime
             if (gcdFree && T < LockUntil) AddIdle("oGCD animation lock past the GCD", rule);
             if (Cast is not null || T < LockUntil || !ActionReady(a)) return;
             if (d.Range > 0 && (target is null || target.IsPlayer || Dist(target) > d.Range)) { if (gcdFree) AddIdle($"out of range: {d.Name}", rule); return; }
+            if (d.Id == SA.Meditate)
+            {
+                // Needs the GCD free and starts it; the channel begins at the press.
+                if (!gcdFree || W.Moving(T)) return;
+                Use(d, W.Me, rule);
+                GcdReadyAt = T + RecastMs;
+                LockUntil = T + 600;
+                meditateStart = T; meditateTicks = 0; MeditatePresses++;
+                Give(MeditateStatus, 15000);
+                return;
+            }
+            EndMeditate();
             Use(d, d.Range > 0 ? target : W.Me, rule);
             LockUntil = T + 600;
             Weaves++;
@@ -645,6 +677,7 @@ internal sealed class SamSim : IRuleRuntime
         if (target is null || target.IsPlayer || Dist(target) > d.Range) { AddIdle($"out of range: {d.Name}", rule); return; }
         var castMs = CastTime(d);
         if (castMs > 0 && W.Moving(T)) { AddIdle($"moving, cast held: {d.Name}", rule); return; }
+        EndMeditate();
         GcdStates.Add((T, d.Name, rule, State()));
         GcdReadyAt = T + RecastMs;
         LastGcdAt = T;

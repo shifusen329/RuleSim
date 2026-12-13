@@ -374,6 +374,37 @@ if (malSet is not null)
         malDefs["meikyoIn"].Contains("if(p1Ending, max(0, 208 - combatTime)") && Math.Abs(MIn(1, 190) - 18) < 1e-6 && MIn(1, 210) == 0 && MIn(0, 190) == 0
         && After(1, 15, MIn(1, 190)) == 1 && After(1, 25, MIn(1, 190)) == 0,
         $"{MIn(1, 190)} {MIn(0, 190)}");
+    // 2026-12-13 (user: an audit against the five top FFLogs Samurai of Dancing Mad, "compare against my logs", "Fix it";
+    // scripts/sam_compare.py). A target that leaves on a timer (Phase 2's enrage check 44 s after Light of Judgment #3,
+    // Phase 4's end 5 s into Ultima Upsurge #2, the kill): Ogi and Kaeshi Namikiri, Zanshin and a held Kaeshi go at once
+    // and no Higanbana is started (live, Phase 2's last Ogi was lost in 30% of the user's pulls, its Kaeshi in 67%). A
+    // spare Meikyo whenever a charge is back in time for the next burst. Meditate with no target, its channel left alone.
+    // No Meikyo with nothing targeted.
+    {
+        double Leaving(string def, int casts, double since, double ct = 0, double hp = 50) => Eval(def, new()
+        {
+            [def] = malDefs[def].Replace("castsSeen(LightOfJudgment)", "n").Replace("sinceCast(LightOfJudgment)", "t").Replace("castsSeen(UltimaUpsurge)", "n").Replace("sinceCast(UltimaUpsurge)", "t")
+                .Replace("combatTime", "ct").Replace("targetHp", "hp"),
+            ["zone"] = "1363", ["boss"] = "1", ["n"] = $"{casts}", ["t"] = $"{since}", ["ct"] = $"{ct}", ["hp"] = $"{hp}"
+        });
+        var meikyoRules = new[] { "Meikyo after downtime", "Raid burst Meikyo (deadline)", "Meikyo for Higanbana", "Burst Meikyo", "Meikyo (end of the fight)", "Spare Meikyo" };
+        var med = malRules.First(r => Prop<string>(r, "Name") == "Meditate (no target)");
+        var medWait = malRules.First(r => Prop<string>(r, "Name").StartsWith("Meditate (channelling"));
+        E2E("SAM_Lv100_SlowMAL: a target about to leave (Phase 2, Phase 4, the kill): Ogi, Kaeshi Namikiri, Zanshin and a held Kaeshi go, no Higanbana; spare Meikyo; Meditate with no target; no Meikyo without a target",
+            Leaving("p2Ending", 3, 21) == 1 && Leaving("p2Ending", 3, 20) == 0 && Leaving("p2Ending", 3, 46) == 0 && Leaving("p2Ending", 2, 30) == 0
+            && Leaving("p4Ending", 1, 15) == 1 && Leaving("p4Ending", 1, 14) == 0 && Leaving("p4Ending", 2, 5.9) == 1 && Leaving("p4Ending", 2, 6) == 0
+            && Leaving("p5Ending", 0, 0, ct: 1080, hp: 19) == 1 && Leaving("p5Ending", 0, 0, ct: 1080, hp: 20) == 0 && Leaving("p5Ending", 0, 0, ct: 600, hp: 5) == 0
+            && malDefs["targetLeaving"] == "p2Ending || p4Ending || p5Ending" && malDefs["banaDueNow"].StartsWith("!p1Ending && !targetLeaving && ")
+            && new[] { "Higanbana", "Higanbana (realign)", "Yukikaze (for Higanbana)" }.All(n => MSrc(n).Contains("!p1Ending && !targetLeaving"))
+            && new[] { "Ogi Namikiri (before Ogi Namikiri Ready runs out)", "Ogi Namikiri / Kaeshi", "Zanshin", "Kaeshi Setsugekka" }.All(n => MSrc(n).Contains("|| targetLeaving"))
+            && MSrc("Kaeshi Namikiri (target about to leave)") == "targetLeaving && hook(OgiNamikiri) == id(KaeshiNamikiri) && inRange(OgiNamikiri)"
+            && MSrc("Shinten").Contains("|| p5Ending)")
+            && malDefs["meikyoSpare"] == "charges(MeikyoShisui) >= 1 && !raidBurstDue && chargeCd(MeikyoShisui) <= min(banaLeft - 9, nextRaidIn - 25)"
+            && meikyoRules.All(n => MSrc(n).Contains("hasTarget")) && malDefs["meikyoAt3Sen"].StartsWith("hasTarget && ")
+            && Prop<uint>(med, "ActionId") == 7497 && !Prop<bool>(med, "Weave") && Prop<string>(med, "WhenSource").StartsWith("optMeditate && inCombat && !hasTarget && !moving && stoodStill >= 1 ")
+            && Prop<string>(medWait, "WhenSource") == "optMeditate && buff(Meditate) && !hasTarget" && malRules.IndexOf(medWait) == malRules.IndexOf(med) - 1
+            && malDefs["optMeditate"] == "1" && 20 + 2.14 * 3 < 44 && 5.0 < 6);
+    }
 }
 
 var symbolsType = wrath.GetType("WrathCombo.CustomRules.JobRuleSymbols", true)!;

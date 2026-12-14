@@ -1241,7 +1241,7 @@ E2E("RPR examples embedded", new[] { "RPR_ST", "RPR_AoE", "DMU_Mit_RPR" }.All(n 
     E2E("UI order: NIN Custom Rules between Simple and Advanced", Order("NIN_AoE_SimpleMode") < Order(m) && Order(m) < Order("NIN_ST_AdvancedMode"));
     var ninGauge = Prop<IReadOnlyList<string>>(symbolsType.GetMethod("For")!.Invoke(null, ["NIN"])!, "GaugeFields");
     E2E("NIN gauge fields", new[] { "Ninki", "Kazematoi" }.All(ninGauge.Contains), string.Join(", ", ninGauge));
-    E2E("NIN examples embedded", new[] { "NIN_ST", "DMU_Mit_NIN" }.All(n => wrath.GetManifestResourceNames().Contains($"WrathCombo.CustomRules.Examples.{n}.json")));
+    E2E("NIN examples embedded", new[] { "NIN_ST", "DMU_Mit_NIN", "NIN_Shukuchi" }.All(n => wrath.GetManifestResourceNames().Contains($"WrathCombo.CustomRules.Examples.{n}.json")));
 
     var examples = Path.GetDirectoryName(Path.GetFullPath(samPath))!;
     object Rules(string file) => Prop<object>(Load(File.ReadAllText(Path.Combine(examples, file)), Path.Combine(examples, file)), "Set");
@@ -1275,8 +1275,13 @@ E2E("RPR examples embedded", new[] { "RPR_ST", "RPR_AoE", "DMU_Mit_RPR" }.All(n 
     E2E("NIN_ST: Ten Chi Jin's three, then Wait; started only standing still",
         At(st, "Ten Chi Jin: Fuma Shuriken") < At(st, "Ten Chi Jin (nothing else)") && At(st, "Ten Chi Jin (nothing else)") < firstWait
         && Prop<uint>(R(st, "Ten Chi Jin (nothing else)"), "ActionId") == 1000004 && Prop<string>(R(st, "Ten Chi Jin"), "WhenSource").Contains("!moving && stoodStill >= 0.3"));
-    // No dashes.
-    E2E("NIN_ST: Forked Raiju and Shukuchi are never pressed", st.All(r => Prop<uint>(r, "ActionId") is not (25777 or 2262)));
+    // Dashes: Forked Raiju only under its option (off by default; 2026-12-13, the user asked for the option), Shukuchi never.
+    var forked = st.Where(r => Prop<uint>(r, "ActionId") == 25777).ToList();
+    E2E("NIN_ST: Forked Raiju only under optForkedRaiju (default 0: off), Shukuchi never", forked.Count == 3 && forked.All(r => Prop<string>(r, "WhenSource").StartsWith("optForkedRaiju"))
+        && st.All(r => Prop<uint>(r, "ActionId") != 2262) && stDefs["optForkedRaiju"] == "0" && stDefs["raijuReach"] == "inMelee || optForkedRaiju == 2 && distance <= 20"
+        && Prop<string>(R(st, "Forked Raiju (gap closer; option)"), "WhenSource").Contains("optForkedRaiju == 2") && Prop<string>(R(st, "Forked Raiju (gap closer; option)"), "WhenSource").Contains("!inMelee && distance <= 20")
+        && At(st, "Forked Raiju (option)") == At(st, "Fleeting Raiju") - 1 && At(st, "Forked Raiju (Kunai's Bane; option)") == At(st, "Fleeting Raiju (Kunai's Bane)") - 1,
+        string.Join(" | ", forked.Select(r => Prop<string>(r, "Name"))));
     E2E("NIN_ST: raidwide Shade Shift and Feint stand down in zone 1363",
         Prop<string>(R(st, "Shade Shift into a raidwide"), "WhenSource").Contains("!dmu") && Prop<string>(R(st, "Feint into a raidwide"), "WhenSource").Contains("!dmu"));
     // Dancing Mad's timed gaps (RuleSim scripts/dmu_target_gaps.py: 193 pulls).
@@ -1285,6 +1290,35 @@ E2E("RPR examples embedded", new[] { "RPR_ST", "RPR_AoE", "DMU_Mit_RPR" }.All(n 
         && stDefs["leaveLongIn"].Contains("44.8 - sinceCast(LightOfJudgment)") && stDefs["leaveLongIn"].Contains("43.8 - sinceCast(UltimaUpsurge)") && stDefs["leaveLongIn"].Contains("4.9 - sinceCast(UltimaUpsurge)")
         && stDefs["backIn"].Contains("19.6 - sinceCast(GravenImage)") && stDefs["backIn"].Contains("26.8 - sinceCast(MysteryMagic)") && stDefs["backIn"].Contains("55.3 - sinceCast(UltimateEmbrace)")
         && stDefs["backIn"].Contains("36.1 - sinceCast(UltimaUpsurge)") && stDefs["leaveIn"] == "if(optDowntimePrep, min(leaveShortIn, leaveLongIn), 99)");
+
+    // Shukuchi's own button (2026-12-13): a second Ninja mode with no [AutoAction], and a file that places Shukuchi on the
+    // target ("enemy") or 20 y behind you ("away(20)", a new target kind).
+    {
+        const string sm = "NIN_Shukuchi_CustomRules";
+        E2E($"{sm} = 10231, [CustomRulesCombo], no AutoAction, replaces Shukuchi, declared after the single-target mode",
+            (int)Enum.Parse(presetType, sm) == 10231 && Attr(sm, "CustomRulesCombo") is not null && Attr(sm, "AutoActionAttribute") is null
+            && ((IEnumerable<CustomAttributeTypedArgument>)Attr(sm, "ReplaceSkillAttribute")!.ConstructorArguments[0].Value!).Select(a => (uint)a.Value!).SequenceEqual([2262u])
+            && Order(m) < Order(sm) && Order(sm) < Order("NIN_ST_AdvancedMode") && Attr(sm, "ConflictingCombosAttribute") is null);
+        E2E($"{sm} combo class and UI name", wrath.GetType($"WrathCombo.CustomRules.{sm}")?.BaseType?.Name == "CustomCombo"
+            && !string.IsNullOrEmpty(res.GetString($"{sm}_Name", System.Globalization.CultureInfo.InvariantCulture)));
+        var shPath = Path.Combine(examples, "NIN_Shukuchi.json");
+        var sh = Load(File.ReadAllText(shPath), shPath);
+        var shSet = Prop<object>(sh, "Set");
+        var shRules = RuleList(shSet);
+        string TargetOf(object r) => Prop<string?>(r, "TargetSource") ?? "";
+        E2E("NIN_Shukuchi: replaces Shukuchi only, not a layer; onto the target out of melee within 20 y, 20 y back in melee, never during a mudra",
+            ((HashSet<uint>)Prop<object>(shSet, "Replaces")).SetEquals([2262u]) && !Prop<bool>(shSet, "Layer") && shRules.Count == 2 && shRules.All(r => Prop<uint>(r, "ActionId") == 2262 && Prop<string>(r, "WhenSource").Contains("!busy"))
+            && TargetOf(shRules[0]) == "enemy" && Prop<string>(shRules[0], "WhenSource").Contains("!inMelee && distance <= 20")
+            && TargetOf(shRules[1]) == "away(20)" && Prop<string>(shRules[1], "WhenSource").Contains("hasTarget && inMelee"),
+            string.Join(" | ", shRules.Select(TargetOf)));
+        string Mini(string target) => "{ \"name\": \"t\", \"job\": \"NIN\", \"replaces\": [\"Shukuchi\"], \"rules\": [ { \"name\": \"r\", \"action\": \"Shukuchi\", \"target\": \"" + target + "\", \"when\": \"1\" } ] }";
+        List<string> Errs(string target) => Errors(Load(Mini(target), Path.Combine(examples, "mini.json")));
+        var okSpec = ((Array)Prop<object>(RuleList(Prop<object>(Load(Mini("away(12.5)"), Path.Combine(examples, "mini.json")), "Set"))[0], "Target")).GetValue(0)!;
+        E2E("target away(N): 1 to 30 yalms, no filters", Errs("away(20)").Count == 0 && Prop<object>(okSpec, "Kind").ToString() == "Away" && Prop<float>(okSpec, "Distance") == 12.5f
+            && Errs("away(0)").Any(e => e.Contains("away needs")) && Errs("away(31)").Any(e => e.Contains("away needs")) && Errs("away(x)").Any(e => e.Contains("away needs"))
+            && Errs("away(20) Mudra").Any(e => e.Contains("away needs")) && Errs("self, away(20)").Count == 0,
+            string.Join(" | ", Errs("away(0)").Concat(Errs("away(20) Mudra"))));
+    }
 
     var planPath = Path.Combine(examples, "DMU_Mit_NIN.json");
     var planText = File.ReadAllText(planPath);

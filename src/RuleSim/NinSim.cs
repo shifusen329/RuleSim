@@ -52,7 +52,7 @@ internal sealed record NDef(uint Id, string Name, AKind Kind, int CooldownMs = 0
 ///     movement, hits, deaths, enemy casts and other players' buffs come from the logged player (World.Me) and the pull.
 ///
 ///     Mudras and Ninjutsu. Ten/Chi/Jin share two charges (20 s each). The first mudra takes a charge unless Kassatsu is up and
-///     gives the Mudra status (496, 6 s, refreshed by each mudra) whose stack value is what the game reports and Wrath reads:
+///     gives the Mudra status (496, 6 s from the first mudra) whose stack value is what the game reports and Wrath reads:
 ///     first mudra Ten 1 / Chi 2 / Jin 3, second x4, third x16, 255 after a repeated mudra (Rabbit Medium). buffStacks(Mudra)
 ///     returns it. Ninjutsu (2260, or the jutsu's own id as Wrath returns it) casts what the mudras make: one = Fuma Shuriken;
 ///     second Ten = Katon (Goka Mekkyaku under Kassatsu), Chi = Raiton, Jin = Hyoton (Hyosho Ranryu); third Ten = Huton, Chi =
@@ -85,6 +85,8 @@ internal sealed class NinSim : IRuleRuntime
     public readonly int GcdMs;
     public uint Trigger = NA.SpinningEdge;
     public bool PosAlways, TcjBreaksOnMove = true;
+    /// <summary> The rules never see you moving (an FFLogs rebuild's positions come only with events, so its "moving" is wrong about half the time). </summary>
+    public bool StillAlways;
     /// <summary>
     ///     The logged player's Limit Breaks stop the replay too (the cast and its animation lock): the rules don't press one, and
     ///     a party's melee Limit Break is the party's call, so that time isn't the rotation's to use.
@@ -130,6 +132,7 @@ internal sealed class NinSim : IRuleRuntime
     private Actor? pendingTarget;
     private readonly List<(int T, string Name, double Pct, Actor Source)> hits;
     private int hitIndex;
+    public IReadOnlyList<(int T, string Name, double Pct, Actor Source)> HitsOnMe => hits;
     private double shadeLeft;
 
     // ---------------- results ----------------
@@ -233,6 +236,9 @@ internal sealed class NinSim : IRuleRuntime
         W = w;
         GcdMs = gcdMs;
         foreach (var d in Defs.Values.Where(d => d.CooldownMs > 0)) cds[d.Id] = new SamCd(d.CooldownMs, d.Charges);
+        lock (SharedGate)
+            foreach (var (actor, radius) in SamSim.RadiusFixes(w)) radiusFix[actor] = radius;
+        knockbacks = w.R.Actions.SelectMany(a => a.Hits).Where(h => h.Target.Id == w.Me.Id && h.Knockback).Select(h => h.T).OrderBy(x => x).ToList();
         foreach (var a in w.R.Actions.Where(a => a.Source.Id == w.Me.Id && LimitBreaks.ContainsKey(a.Name)))
             lbLocks.Add((a.T - LimitBreaks[a.Name] - 100, a.T + 3900));
         // As the Samurai replay: one ability's simultaneous hits are one hit; mis-decoded and unnamed ones dropped.
@@ -330,7 +336,27 @@ internal sealed class NinSim : IRuleRuntime
     }
 
     /// <summary> Yalms to the target's hitbox edge, with the Samurai replay's inferred hitbox sizes; the pull's first position before it. </summary>
-    public double Dist(Actor? t) => t is null ? 99 : SamSim.DistFor(W, W.Me, t, Math.Max(0, T));
+    public double Dist(Actor? t)
+    {
+        if (t is null) return 99;
+        var at = Math.Max(0, T);
+        return Math.Max(0, System.Numerics.Vector2.Distance(W.Pos(W.Me, at), W.Pos(t, at)) - World.Radius(W.Me) - (radiusFix.TryGetValue(t, out var r) ? r : t.Radius));
+    }
+
+    // The Samurai replay's hitbox inference keeps its results in static dictionaries, which the Ninja's pulls (run in parallel)
+    // must not touch together: they are read once here, under a lock.
+    private static readonly object SharedGate = new();
+    private readonly Dictionary<Actor, float> radiusFix = new();
+    private readonly List<int> knockbacks;
+
+    /// <summary> Why the logged player can't act now (SamSim.Incapacitated's rule): a status that stops actions, or the first second after a knockback. </summary>
+    private string? Incapacitated()
+    {
+        foreach (var n in SamSim.Incapacitating)
+            if (W.OthersHaveNamed(W.Me, n, T, out _)) return n;
+        var i = knockbacks.BinarySearch(T); if (i < 0) i = ~i - 1;
+        return i >= 0 && T < knockbacks[i] + 1000 ? "knockback" : null;
+    }
 
     private Dictionary<uint, List<int>>? damagedAt;
 
@@ -559,7 +585,7 @@ internal sealed class NinSim : IRuleRuntime
 
         var tgt = Target;
         if (T >= 0 && !dead && tgt is not null && InLimitBreak) LimitBreakMs += dt;
-        if (T >= 0 && !dead && tgt is not null && SamSim.Incapacitated(W, T) is null && !InLimitBreak)
+        if (T >= 0 && !dead && tgt is not null && Incapacitated() is null && !InLimitBreak)
         {
             AvailMs += dt;
             if (T < GcdReadyAt) BusyMs += dt;
@@ -586,7 +612,7 @@ internal sealed class NinSim : IRuleRuntime
 
     public void Press(IReadOnlyList<CompiledRuleSet> files)
     {
-        if (W.Dead(W.Me, T) || SamSim.Incapacitated(W, T) is not null || InLimitBreak) { queued = null; return; }
+        if (W.Dead(W.Me, T) || Incapacitated() is not null || InLimitBreak) { queued = null; return; }
         UpdateRaidWindow();
         // A queued action goes out the moment the recast and the animation lock allow, as the press that queued it chose it.
         if (queued is { } q && T >= GcdReadyAt && T >= LockUntil)
@@ -726,7 +752,10 @@ internal sealed class NinSim : IRuleRuntime
                 var flags = MudraFlags;
                 var (_, b, c) = Split(flags);
                 var next = flags == 255 || UsedIn(flags, m) || c != 0 ? 255 : b == 0 ? flags | (m << 2) : flags | (m << 4);
-                Give(NS.Mudra, 6000, next);
+                // The 6 s run from the first mudra: none of 367 Ninjutsu in the five top Ninjas' kills came later than 5.7 s
+                // after its first mudra, so a later mudra isn't taken to refresh it.
+                Mark(NS.Mudra);
+                self[NS.Mudra] = (self[NS.Mudra].Expire, next);
             }
             Log.Add(new SimEvent(T, d.Name, "", rule, $"mudra {MudraFlags}"));
             return;
@@ -1030,9 +1059,9 @@ internal sealed class NinSim : IRuleRuntime
         Val("gcd", () => GcdMs / 1000.0);
         Val("remainingGcd", () => Math.Max(0, GcdReadyAt - T) / 1000.0);
         Val("canWeave", () => B(CanWeave()));
-        Val("moving", () => B(W.Moving(T)));
-        Val("stoodStill", () => StoodStill);
-        Val("movingTime", () => movingSince == int.MinValue ? 0 : (T - movingSince) / 1000.0);
+        Val("moving", () => B(!StillAlways && W.Moving(T)));
+        Val("stoodStill", () => StillAlways ? 999 : StoodStill);
+        Val("movingTime", () => StillAlways || movingSince == int.MinValue ? 0 : (T - movingSince) / 1000.0);
         Val("sinceGcd", () => LastGcdAt == int.MinValue ? 99 : (T - LastGcdAt) / 1000.0);
         Val("inMelee", () => Target is { } t ? B(Dist(t) <= 3) : 0);
         Val("distance", () => Target is { } t ? Dist(t) : 0);

@@ -13,13 +13,13 @@ using WrathCombo.CustomRules;
 ///
 ///   run       all|&lt;log&gt; nin [--me=HEX] [--rules=DIR] [--select=NIN_ST.json] [--set=a=b,...] [--ab=a=b,...] [--from=YYYYMMDD]
 ///             [--file=substr] [--zone=1363|any] [--min-active=60] [--until=P2] [--pos=geo|hit] [--tcj-break=0|1]
-///             [--press=MS] [--queue=500] [--lag=MS] [--detail] [--fires] [--idle] [--lost] [--by-action]
+///             [--press=MS] [--queue=500] [--lag=MS] [--detail] [--fires] [--idle] [--lost] [--by-action [--phase=P5]]
 ///   timeline  &lt;log&gt; &lt;pull&gt; nin [--me=HEX] [--from=s --to=s] [--trace] [--set=a=b,...] [--pos=...] [--model] [--gauge-dump=FILE]
 ///
 /// Score: potency x Kunai's Bane x Dokumori x other players' raid buffs. --pos: positionals from the log's geometry (geo) or
 /// always hit (hit); the default is hit for an FFLogs rebuild (Network_39999_*, no usable facing) and geo for a real ACT log.
-/// --tcj-break: Ten Chi Jin ends when the logged player moves (1, the default for a real ACT log) or never (0, the default for a
-/// rebuild, whose positions come only with events). --press / --queue / --lag: press the button every MS (default: every step),
+/// --tcj-break: Ten Chi Jin ends when the logged player moves and the rules see that movement (1, the default for a real ACT log), or
+/// neither (0, the default for a rebuild, whose positions come only with events). --press / --queue / --lag: press the button every MS (default: every step),
 /// queue a GCD pressed within --queue of the recast's end, and show the rules your statuses --lag late (NinSim.PressEveryMs):
 /// a file that would make a Rabbit Medium live makes one here. --ab replays every pull a second
 /// time with those defines on top of --set. The "model check" lines count what the logged play did that the model says is
@@ -137,14 +137,14 @@ internal static class NinCommands
         sim.NinkiWasted, sim.KazematoiWasted, sim.RaijuLost, sim.MudrasBroken, sim.TcjBroken, sim.BunshinLeft, sim.MudraCapMs / 1000.0,
         sim.Positionals.Count(p => p.Needed && !p.Geometry && !p.TrueNorth), sim.Positionals.Count, sim.Unmodelled,
         sim.AvailMs / 60000.0, sim.BusyMs / 60000.0, sim.OutOfMeleeMs / 60000.0,
-        sim.Damage.GroupBy(d => d.Name).ToDictionary(g => g.Key, g => g.Sum(d => d.Potency * d.Mult)), new(sim.NoHit), sim.Rabbits, sim.QueuedFired, sim.AoeCheck);
+        sim.Damage.Where(d => Opt("phase", "") is var ph && (ph == "" || w.R.PhaseAt(d.T).StartsWith(ph, StringComparison.OrdinalIgnoreCase))).GroupBy(d => d.Name).ToDictionary(g => g.Key, g => g.Sum(d => d.Potency * d.Mult)), new(sim.NoHit), sim.Rabbits, sim.QueuedFired, sim.AoeCheck);
 
     /// <summary> Ten Chi Jin ends on logged movement: on for a real ACT log, off for an FFLogs rebuild (its positions come only with events). </summary>
     private static bool TcjBreak(string path) => Opt("tcj-break", Path.GetFileName(path).StartsWith("Network_39999") ? "0" : "1") == "1";
 
     private static NinSim NewSim(World w, int gcd, string path) => new(w, gcd)
     {
-        PosAlways = PosHit(path), TcjBreaksOnMove = TcjBreak(path),
+        PosAlways = PosHit(path), TcjBreaksOnMove = TcjBreak(path), StillAlways = !TcjBreak(path),
         PressEveryMs = int.Parse(Opt("press", "0")), QueueMs = int.Parse(Opt("queue", "500")), StatusLagMs = int.Parse(Opt("lag", "0")),
     };
 
@@ -346,6 +346,10 @@ internal static class NinCommands
         Console.WriteLine($"rules  potency {run.Pot:0} ({100 * run.PotInKunai / Math.Max(1, run.Pot):0.0}% in Kunai's Bane), GCDs {run.Gcds}, Kunai's Bane {run.KunaiAt.Count}, Ninki wasted {run.NinkiWasted}, Raiju lost {run.RaijuLost}, mudra cap {run.MudraCapS:0} s; {sim.State()}");
         Console.WriteLine($"logged potency {real.Pot:0} ({100 * real.PotInKunai / Math.Max(1, real.Pot):0.0}% in Kunai's Bane), GCDs {real.Gcds}, Kunai's Bane {real.KunaiAt.Count}, Ninki wasted {real.NinkiWasted}, Raiju lost {real.RaijuLost}, mudra cap {real.MudraCapS:0} s");
         if (real.Violations.Count > 0) Console.WriteLine("model check (logged): " + string.Join("; ", real.Violations.Select(kv => $"{kv.Key} x{kv.Value}")));
+        if (A.Contains("--hits"))
+            foreach (var h in sim.HitsOnMe.Where(h => h.T >= from && h.T <= to && h.Pct >= double.Parse(Opt("min-hit", "10")))) Console.WriteLine($"   hit {SageSim.F(h.T),8} {h.Pct,5:0}% {h.Name}");
+        foreach (var sh in sim.ShadeShifts) Console.WriteLine($"   Shade Shift {SageSim.F(sh.T),8} took {sh.Absorbed:0}% of max HP (first hit: {(sh.FirstHit == "" ? "none" : sh.FirstHit)}) [{sh.Rule.Split(": ").Last()}]");
+        foreach (var ft in sim.Feints) Console.WriteLine($"   Feint {SageSim.F(ft.T),8} on {ft.Target?.Name} [{ft.Rule.Split(": ").Last()}]");
         if (A.Contains("--model"))
             foreach (var e in realSim.Log.Where(e => (e.What.StartsWith("MODEL") || e.What.StartsWith("NINKI") || e.What.StartsWith("LOST")) && e.T >= from && e.T <= to)) Console.WriteLine($"   logged {SageSim.F(e.T),8} {e.What}");
         // --gauge-dump=FILE: the logged play's Ninki and Kazematoi after each action by the model, with wall-clock times, to set

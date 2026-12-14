@@ -14,6 +14,8 @@ Notable changes to RuleSim. It has no versions; entries are by date.
   - The logged player's Limit Breaks stop the replay too.
   - `--press`, `--queue`, `--lag`: the button pressed every so often, GCDs queued as the press chose them, and statuses shown late. A file that would make a Rabbit Medium live makes one in the replay.
   - Results and checks: `docs/results/nin_results.md`.
+  - Run against WrathCombo's new `NIN_ST.json` and `DMU_Mit_NIN.json`: +0.4% on the five top kills, no Rabbit Medium in the stress run; RuleHarness checks for the Ninja mode and both files.
+- **`scripts/dmu_target_gaps.py`:** Dancing Mad's downtime timed against the boss's casts (the leave and return anchors for rule files).
 - **`fixtures/nin/NIN_Simple.json`:** WrathCombo's Ninja Simple Mode written as Custom Rules, to drive the model. Not a bundled example.
 - **`scripts/nin_profile.py`, `scripts/nin_gauge_check.py`, `scripts/nin_top5.sh`:** how a Ninja plays Dancing Mad from a log, the model's gauge against a real log's gauge lines, and the five top kills through a rule file (with a press-and-lag stress run).
 

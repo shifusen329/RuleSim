@@ -1226,6 +1226,89 @@ E2E("RPR examples embedded", new[] { "RPR_ST", "RPR_AoE", "DMU_Mit_RPR" }.All(n 
         && Prop<string>(R(aoe, "Arcane Crest into a raidwide"), "WhenSource").Contains("zone != 1363"));
 }
 
+// ---- Ninja: one mode (2026-12-13, user: "Make it so") ----
+{
+    const string m = "NIN_ST_CustomRules";
+    E2E($"{m} = 10230, [CustomRulesCombo]", (int)Enum.Parse(presetType, m) == 10230 && Attr(m, "CustomRulesCombo") is not null);
+    E2E($"{m} AutoAction(false, false)", Attr(m, "AutoActionAttribute")!.ConstructorArguments.Select(a => a.Value).SequenceEqual([false, false]));
+    var rep = ((IEnumerable<CustomAttributeTypedArgument>)Attr(m, "ReplaceSkillAttribute")!.ConstructorArguments[0].Value!).Select(a => (uint)a.Value!).ToList();
+    E2E($"{m} replaces the Simple mode's button (Spinning Edge)", rep.SequenceEqual([2240u]), string.Join(",", rep));
+    E2E($"{m} combo class is a direct CustomCombo subclass", wrath.GetType($"WrathCombo.CustomRules.{m}")?.BaseType?.Name == "CustomCombo");
+    E2E($"{m} UI name", !string.IsNullOrEmpty(res.GetString($"{m}_Name", System.Globalization.CultureInfo.InvariantCulture)));
+    E2E("NIN Custom Rules mode has no conflicts and runs first", Attr(m, "ConflictingCombosAttribute") is null
+        && !Conflicts("NIN_ST_SimpleMode").Contains(m) && !Conflicts("NIN_ST_AdvancedMode").Contains(m)
+        && (int)Enum.Parse(presetType, m) > (int)Enum.Parse(presetType, "NIN_ST_AdvancedMode"));
+    E2E("UI order: NIN Custom Rules between Simple and Advanced", Order("NIN_AoE_SimpleMode") < Order(m) && Order(m) < Order("NIN_ST_AdvancedMode"));
+    var ninGauge = Prop<IReadOnlyList<string>>(symbolsType.GetMethod("For")!.Invoke(null, ["NIN"])!, "GaugeFields");
+    E2E("NIN gauge fields", new[] { "Ninki", "Kazematoi" }.All(ninGauge.Contains), string.Join(", ", ninGauge));
+    E2E("NIN examples embedded", new[] { "NIN_ST", "DMU_Mit_NIN" }.All(n => wrath.GetManifestResourceNames().Contains($"WrathCombo.CustomRules.Examples.{n}.json")));
+
+    var examples = Path.GetDirectoryName(Path.GetFullPath(samPath))!;
+    object Rules(string file) => Prop<object>(Load(File.ReadAllText(Path.Combine(examples, file)), Path.Combine(examples, file)), "Set");
+    List<object> RuleList(object set) => ((IEnumerable)Prop<object>(set, "Rules")).Cast<object>().ToList();
+    object R(List<object> rs, string name) => rs.First(r => Prop<string>(r, "Name") == name);
+    int At(List<object> rs, string name) => rs.FindIndex(r => Prop<string>(r, "Name") == name);
+    var st = RuleList(Rules("NIN_ST.json"));
+    var stSet = Rules("NIN_ST.json");
+    E2E("NIN_ST: level 100 only, replaces Spinning Edge", Prop<string>(stSet, "WhenSource").Contains("level >= 100") && ((HashSet<uint>)Prop<object>(stSet, "Replaces")).SetEquals([2240u]));
+    // Mudras: the combo mudras and Ninjutsu are returned without the ready check (as Wrath's own code does), Ninjutsu through
+    // the game's hook; the charged Ten keeps its check (it needs a charge).
+    uint[] comboMudras = [18805, 18806, 18807];
+    var unchecked_ = st.Where(r => comboMudras.Contains(Prop<uint>(r, "ActionId")) || Prop<uint>(r, "ActionId") == 2260 || Prop<uint>(r, "ActionId") is >= 18873 and <= 18881).ToList();
+    E2E("NIN_ST: combo mudras, Ninjutsu and Ten Chi Jin's Ninjutsu skip the ready check", unchecked_.Count >= 12 && unchecked_.All(r => !Prop<bool>(r, "CheckReady")),
+        string.Join(", ", unchecked_.Where(r => Prop<bool>(r, "CheckReady")).Select(r => Prop<string>(r, "Name"))));
+    E2E("NIN_ST: every Ninjutsu press goes through the hook", st.Where(r => Prop<uint>(r, "ActionId") == 2260).All(r => Prop<bool>(r, "Hook")) && st.Count(r => Prop<uint>(r, "ActionId") == 2260) >= 2);
+    E2E("NIN_ST: a charged Ten keeps the ready check", st.Where(r => Prop<uint>(r, "ActionId") == 2259).All(r => Prop<bool>(r, "CheckReady")) && st.Count(r => Prop<uint>(r, "ActionId") == 2259) >= 4);
+    // The waits for the Mudra status come before every rule that could press a mudra or an ability (a second Ten is a Rabbit Medium).
+    var firstWait = At(st, "Mudra pressed, status not shown yet");
+    var lastGuard = At(st, "Ninjutsu");
+    var firstAbility = st.FindIndex(r => Prop<bool>(r, "Weave"));
+    E2E("NIN_ST: the lag waits and the Ninjutsu in progress come before any ability and any mudra start",
+        firstWait > 0 && lastGuard > firstWait && firstAbility > lastGuard && At(st, "Raiton: Ten") > lastGuard && At(st, "Suiton: Ten") > lastGuard && At(st, "Hyosho Ranryu: Ten") > lastGuard
+        && Prop<uint>(R(st, "Mudra pressed, status not shown yet"), "ActionId") == 1000004 && Prop<string>(R(st, "Mudra pressed, status not shown yet"), "WhenSource") == "firstMudraLag",
+        $"{firstWait} {lastGuard} {firstAbility}");
+    var stDefs = ((IEnumerable)Prop<object>(stSet, "Defines")).Cast<object>().ToDictionary(d => (string)d.GetType().GetField("Item1")!.GetValue(d)!, d => (string)d.GetType().GetField("Item2")!.GetValue(d)!);
+    E2E("NIN_ST: firstMudraLag watches Ten and both Kassatsu starters; inMudra drops once a Ninjutsu went out",
+        stDefs["firstMudraLag"].Contains("optLagGuard") && stDefs["firstMudraLag"].Contains("justUsed(Ten, 0.45)") && stDefs["firstMudraLag"].Contains("justUsed(TenCombo, 0.45)")
+        && stDefs["firstMudraLag"].Contains("justUsed(ChiCombo, 0.45)") && stDefs["inMudra"] == "buff(Mudra) && !jutsuJustCast", stDefs["firstMudraLag"]);
+    // Nothing but its own Ninjutsu while Ten Chi Jin is up, and never started while moving.
+    E2E("NIN_ST: Ten Chi Jin's three, then Wait; started only standing still",
+        At(st, "Ten Chi Jin: Fuma Shuriken") < At(st, "Ten Chi Jin (nothing else)") && At(st, "Ten Chi Jin (nothing else)") < firstWait
+        && Prop<uint>(R(st, "Ten Chi Jin (nothing else)"), "ActionId") == 1000004 && Prop<string>(R(st, "Ten Chi Jin"), "WhenSource").Contains("!moving && stoodStill >= 0.3"));
+    // No dashes.
+    E2E("NIN_ST: Forked Raiju and Shukuchi are never pressed", st.All(r => Prop<uint>(r, "ActionId") is not (25777 or 2262)));
+    E2E("NIN_ST: raidwide Shade Shift and Feint stand down in zone 1363",
+        Prop<string>(R(st, "Shade Shift into a raidwide"), "WhenSource").Contains("!dmu") && Prop<string>(R(st, "Feint into a raidwide"), "WhenSource").Contains("!dmu"));
+    // Dancing Mad's timed gaps (RuleSim scripts/dmu_target_gaps.py: 193 pulls).
+    E2E("NIN_ST: leave and return times by the boss's casts",
+        stDefs["leaveShortIn"].Contains("castsSeen(GravenImage) == 3") && stDefs["leaveShortIn"].Contains("13.3 - sinceCast(GravenImage)") && stDefs["leaveShortIn"].Contains("15.9 - sinceCast(MysteryMagic)")
+        && stDefs["leaveLongIn"].Contains("44.8 - sinceCast(LightOfJudgment)") && stDefs["leaveLongIn"].Contains("43.8 - sinceCast(UltimaUpsurge)") && stDefs["leaveLongIn"].Contains("4.9 - sinceCast(UltimaUpsurge)")
+        && stDefs["backIn"].Contains("19.6 - sinceCast(GravenImage)") && stDefs["backIn"].Contains("26.8 - sinceCast(MysteryMagic)") && stDefs["backIn"].Contains("55.3 - sinceCast(UltimateEmbrace)")
+        && stDefs["backIn"].Contains("36.1 - sinceCast(UltimaUpsurge)") && stDefs["leaveIn"] == "if(optDowntimePrep, min(leaveShortIn, leaveLongIn), 99)");
+
+    var planPath = Path.Combine(examples, "DMU_Mit_NIN.json");
+    var planText = File.ReadAllText(planPath);
+    var plan = Load(planText, planPath);
+    var planSet = Prop<object>(plan, "Set");
+    var planRules = RuleList(planSet);
+    E2E("DMU_Mit_NIN: layer, zone 1363, replaces Spinning Edge", Prop<bool>(planSet, "Layer") && Prop<string>(planSet, "WhenSource").Contains("1363")
+        && ((HashSet<uint>)Prop<object>(planSet, "Replaces")).SetEquals([2240u]));
+    E2E("DMU_Mit_NIN: woven Feint (7549) and Shade Shift (2241), never between mudras or in Ten Chi Jin", planRules.Count == 2
+        && Prop<uint>(R(planRules, "Feint (plan)"), "ActionId") == 7549 && Prop<uint>(R(planRules, "Shade Shift (plan)"), "ActionId") == 2241
+        && planRules.All(r => Prop<bool>(r, "Weave") && Prop<string>(r, "WhenSource").Contains("!busy")));
+    IEnumerable<string> FeintWindows(string file) => File.ReadAllLines(Path.Combine(examples, file)).Select(l => l.Trim())
+        .Where(l => l.StartsWith("\"d1") || l.StartsWith("\"d2") || l.StartsWith("\"feintWhen"));
+    E2E("DMU_Mit_NIN: Feint windows are DMU_Mit_SAM's", FeintWindows("DMU_Mit_NIN.json").Count() == 21 && FeintWindows("DMU_Mit_NIN.json").SequenceEqual(FeintWindows("DMU_Mit_SAM.json")));
+    object Opt(object loaded, string name) => ((IEnumerable)Prop<object>(loaded, "Options")).Cast<object>().First(o => Prop<string>(o, "Name") == name);
+    var slot = Opt(plan, "optMeleeSlot");
+    E2E("DMU_Mit_NIN options: optMeleeSlot = 0 (Auto) with 3 choices, optShadeShift = 1", Prop<string>(slot, "Value") == "0" && Prop<string>(slot, "Label") == "Melee slot"
+        && ((IEnumerable)Prop<object>(slot, "Choices")).Cast<object>().Count() == 3 && Prop<string>(Opt(plan, "optShadeShift"), "Value") == "1");
+    var planDefs = ((IEnumerable)Prop<object>(planSet, "Defines")).Cast<object>().ToDictionary(d => (string)d.GetType().GetField("Item1")!.GetValue(d)!, d => (string)d.GetType().GetField("Item2")!.GetValue(d)!);
+    E2E("DMU_Mit_NIN: eight Shade Shift windows; busy covers mudras and Ten Chi Jin",
+        planDefs["shadeWhen"].Split("||").Length == 8 && planDefs["busy"].Contains("buff(Mudra)") && planDefs["busy"].Contains("buff(TenChiJin)") && planDefs["busy"].Contains("justUsed(Ten, 0.6)"),
+        planDefs["shadeWhen"]);
+}
+
 // ---- Gunbreaker: two modes ----
 foreach (var (m, id, aoe, buttons) in new[] { ("GNB_ST_CustomRules", 7030, false, new uint[] { 16137 }), ("GNB_AoE_CustomRules", 7230, true, new uint[] { 16141 }) })
 {
@@ -1551,7 +1634,8 @@ E2E("GNB examples embedded", new[] { "GNB_ST", "GNB_AoE", "DMU_Mit_GNB" }.All(n 
     // 45 since 2026-11-17: the three healer plans' optAccFirstLine (1 or 2) went with the Accretions' line order. 47 since
     // 2026-11-19: Sage's optTankShieldSting (0-3) in SGE_ST_DPS.json and its mirror in DMU_Mit_SGE.json. 49 since 2026-11-27:
     // the Astrologian's optOpenerCardDelay (s) in AST_ST_DPS.json and AST_AoE_DPS.json. 50 since 2026-11-29: DNC_ST.json's optFeatherWindow (s), now 0 by default.
-    E2E("value options at 0 or 1 are \"number\" (a text field in the settings, not a checkbox)", unmarked.Count == 0 && marked == 50,
+    // 53 since 2026-12-13: NIN_ST.json's optDokumoriHoldHp, optKunaiHoldHp and optHoldKamaitachi (s).
+    E2E("value options at 0 or 1 are \"number\" (a text field in the settings, not a checkbox)", unmarked.Count == 0 && marked == 53,
         $"{marked} marked; {string.Join(", ", unmarked)}");
 
     // The trash burst hold in every job's DPS files (the user, 2026-11-03: "Apply the hold 2min burst for trash to all

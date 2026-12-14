@@ -104,6 +104,53 @@ option (`optLagGuard`):
 
 The loss that remains with slow presses is stale decisions, not broken mudras.
 
+## NIN_ST.json and DMU_Mit_NIN.json (2026-12-13)
+
+WrathCombo's `NIN_ST.json` (level 100) with its Dancing Mad plan layer `DMU_Mit_NIN.json`, on the same five kills
+(`nin_top5.sh <logs>`; positionals assumed hit and no movement seen, as for every rebuild):
+
+| Ninja | Rules, potency/min | Logged | Difference |
+|---|---|---|---|
+| Legendary Ash | 22,784 | 22,523 | +1.2% |
+| Shizu Kachan | 23,247 | 23,424 | -0.8% |
+| Telinck Volant | 23,070 | 23,038 | +0.1% |
+| Vergil Snow | 22,582 | 22,507 | +0.3% |
+| Wrath Ocean | 22,967 | 22,739 | +1.0% |
+| All five | 22,930 | 22,846 | +0.4% |
+
+The Simple Mode fixture is at -2.9% on the same build. By phase the file is +0.6% in Phase 1, -1.9% in Phase 2, +3.6% in
+Phase 3, +0.6% in Phase 4 and -2.5% in Phase 5 against the players. Phase 3's lead is the two-boss rule (`optTwoTargets`:
+Goka Mekkyaku, Hellfrog and Deathfrog Medium when a second enemy is in reach): with it off the file is at -0.6% overall. It
+makes 47.2 Raiton and 45.6 Fleeting Raiju a kill (the players 46.6 and 44.4), loses 1.0 Raiju stack, and throws 12.0 daggers
+(the players 2.0) where the logged position is out of melee at the replay's own GCD times.
+
+What moved the number, each measured by an A/B on these kills:
+
+| Change | Effect |
+|---|---|
+| The buff-rush opener instead of "4th GCD Kunai's Bane" (`optOpener`) | +1.2% |
+| Kunai's Bane in any weave after the opener, not only a late one (it slipped 0.7 s a minute and lost the 19th) | +0.5% |
+| Dancing Mad's timed gaps: mudras made while the boss is away, no mudra into a leaving boss, Bunshin held for the return (`optDowntimePrep`) | +0.7% |
+| Phantom Kamaitachi kept for a disengage while its Ready outlasts the next Kunai's Bane (`optHoldKamaitachi`) | +0.7% |
+| Two enemies in reach (`optTwoTargets`) | +0.8% |
+| Raiton before Raiju inside Kunai's Bane unless two stacks are up | +0.2% |
+| A Bhavacakra before Ten Chi Jin "to make room for Meisui" | -0.8%, dropped |
+
+Pressed like a person (`nin_top5.sh <logs> stress`): a held key with 150 ms of status lag +0.3%; mashing every 250 ms with
+200 ms -1.6%; every 400 ms with 300 ms -2.9%; no Rabbit Medium in any of them. With `optLagGuard` off the last makes 43 a
+kill.
+
+The plan presses 6.6 Feints and 7.6 Shade Shifts a kill; every Shade Shift takes its full 20% of max HP, and the damage is
+unchanged with the plan on.
+
+The gap times in `NIN_ST.json` come from `scripts/dmu_target_gaps.py` over 193 pulls (the user's 183 of December 2 to 13
+and ten top kills): no player damage on any enemy from the 3rd Graven Image +13.3 s to +19.6, the 3rd Mystery Magic +15.9
+to +26.8, the 3rd Light of Judgment +44.8 (2nd Ultimate Embrace +9.1 to +55.3) and the 2nd Ultima Upsurge +4.9 to +36.1;
+the returns spread by 0.3 to 0.6 s.
+
+On the user's own level 100 dungeon boss (a real ACT log, geometry and movement on, a held key with 150 ms lag) the file
+runs the opener without a countdown, True North before an off-side finisher, and no Rabbit Medium.
+
 ## Two fixes to the world that the Ninja needed
 
 - **A target has to be there.** The replay took a boss as targetable from the log's flags. Dancing Mad keeps untouchable
@@ -119,5 +166,8 @@ The loss that remains with slow presses is stale decisions, not broken mudras.
 ## Open
 
 - Ten Chi Jin ends when the logged player moves (`--tcj-break`): on for real logs, off for rebuilds, whose positions come
-  only with events. Wrath's Simple Mode doesn't check movement before Ten Chi Jin; a rule file should.
+  only with events (there the rules see no movement at all). `NIN_ST.json` starts it only while standing still.
+- The Mudra status is taken to last 6 s from the first mudra: none of 367 Ninjutsu in the five kills came later than 5.7 s
+  after its first mudra, so a later mudra isn't taken to refresh it.
+- The Ninja's pulls run in parallel; the Samurai replay's static hitbox caches are read once under a lock (they raced).
 - The level is 100 throughout. Synced content replays, but its numbers mean nothing.

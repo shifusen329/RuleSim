@@ -105,6 +105,10 @@ Shareable analysis and run scripts (the user, 2026-11-03: every shareable script
   inside and outside the window, seconds with both mudra charges up, and (`--defs`) Feint, Shade Shift, Second Wind,
   Bloodbath, True North and Shukuchi against the boss cast before and after. Reads ACT logs and FFLogs fights rebuilt by
   `fflogs_pull.sh` (2026-12-13: the five top FFLogs Ninjas, before writing NIN_ST.json and DMU_Mit_NIN.json).
+- `dmu_target_gaps.py <log or folder> [...] [--min-gap 4] [--min-len 600] [--spread 0.8] [--since 20260915]`: when there
+  is nothing to hit in Dancing Mad (no player damage on any enemy for `--min-gap` seconds), grouped across pulls, with
+  the boss casts whose offset to the gap's start or end holds within `--spread` seconds: the anchors a rule file can use
+  to know a target is about to leave or about to be back (2026-12-13: NIN_ST.json's leaveIn / backIn, 193 pulls).
 - `nin_top5.sh <folder of rebuilt logs> [stress] [RuleSim args]`: replays the five top FFLogs Ninjas' Dancing Mad kills
   through a Ninja rule file (default WrathCombo's `NIN_ST.json`; `--rules=<RuleSim>/fixtures/nin --select=NIN_Simple.json`
   for the Simple Mode fixture) and prints the rules against each player's own play; `--ab=define=value` for an A/B,

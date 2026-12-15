@@ -1340,7 +1340,8 @@ E2E("RPR examples embedded", new[] { "RPR_ST", "RPR_AoE", "DMU_Mit_RPR" }.All(n 
         stDefs["planFeintSoon"].StartsWith("dmu && cd(Feint) < 1 && hasTarget && !debuffAny(Feint) && (enemyCastIn(Forsaken) < 4.8 && castsSeen(Forsaken) <= 2")
         && stDefs["planFeintSoon"].Contains("enemyCastIn(LightOfJudgment) < 5.5") && stDefs["planFeintSoon"].Contains("enemyCastIn(MysteryMagic) < 6 && castsSeen(MysteryMagic) == 1")
         && new[] { "kassStart", "suitonStart", "raitonStart" }.All(d => stDefs[d].StartsWith("!planFeintSoon && "))
-        && Prop<string>(R(st, "Ten Chi Jin"), "WhenSource").EndsWith("&& !planFeintSoon"), stDefs["planFeintSoon"]);
+        && Prop<string>(R(st, "Ten Chi Jin"), "WhenSource").EndsWith("&& !planFeintSoonTcj") && stDefs["planFeintSoonTcj"].StartsWith("planFeintSoon || dmu && cd(Feint) < 3.5")
+        && stDefs["planFeintSoonTcj"].Contains("sinceCast(Trance) >= 14.0") && !stDefs.ContainsKey("planShadeSoon"), stDefs["planFeintSoon"]);
     // Dancing Mad's timed gaps (RuleSim scripts/dmu_target_gaps.py: 193 pulls).
     E2E("NIN_ST: leave and return times by the boss's casts",
         stDefs["leaveShortIn"].Contains("castsSeen(GravenImage) == 3") && stDefs["leaveShortIn"].Contains("13.3 - sinceCast(GravenImage)") && stDefs["leaveShortIn"].Contains("15.9 - sinceCast(MysteryMagic)")

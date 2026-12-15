@@ -118,6 +118,13 @@ Shareable analysis and run scripts (the user, 2026-11-03: every shareable script
   instead of Saber Dance while it had 50 Esprit or more, from the log's own gauge lines: by action and potency, split
   under Technical Finish / outside it at 50-79 Esprit / outside it at 80 or more, and the GCDs pressed at 100 Esprit
   (2026-12-14: 269 weaker GCDs in 40 minutes, all at 50-79 outside the burst, the standard rotation's pooling).
+- Plan-window audit (a replay command, not a script): `dotnet RuleSim.dll plan <ACT log> nin [--me=HEX] [--slot=1|2] [--sim]
+  [--rules=DIR]`: every Feint and Shade Shift window of `DMU_Mit_NIN.json` against a pull. The plan's own defines are read
+  every 100 ms of the logged play, so a window is exactly when the rule file says; each one is "ok, pressed at", or MISSED
+  with what stood in the way for how long (cooldown, another Feint on the target, a mudra or Ten Chi Jin, dead or no
+  target, or free and not pressed) and the presses around it. The melee slot comes from the Feints really pressed. `--sim`
+  lets the rule files play the pull instead (`--slot`), so every window of a whole kill is tried for both slots before a
+  change ships (2026-12-14: the Forsaken Feint behind the Suiton mudras).
 - `nin_doku_drift.py <ACT log> [...] [--me id] [--zone 553] [--min 100] [--own Dokumori] [--dur 21]`: your Dokumori against
   the party's raid buffs: each press with its interval and drift on a 120 s clock, every other player's raid buff of that
   window (seconds after yours, how much of it Dokumori covers, their own drift), Kunai's Bane after it, and the other

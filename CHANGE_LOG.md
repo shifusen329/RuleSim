@@ -14,6 +14,9 @@ Notable changes to RuleSim. It has no versions; entries are by date.
 - RuleHarness: `DNC_ST.json` / `DNC_AoE.json` `optLongGaps` and Phase 2's Esprit and feather check.
 - `docs/results/dnc_results.md`: the phase-change audit.
 
+- **`plan <log> nin [--sim]`:** every window of the Ninja's Dancing Mad plan against the logged play (pressed, or missed and why), or with the rule files playing whole kills for either melee slot.
+- **`scripts/nin_doku_drift.py`, `scripts/dnc_saber_audit.py`:** Dokumori against the party's raid buffs; what a Dancer pressed instead of Saber Dance.
+
 ### Fixed
 
 - **Dancer replay attacked an absent boss.** It trusted the log's targetable flags; it now uses the Ninja replay's rule (an enemy is there while a player is damaging it). On FFLogs rebuilds the rules' lead over the five top Dancers was 4 points too high (Phase 4's 31 s exit), on party logs 1.7. `DNC_HITTABLE=0` restores the old behaviour.

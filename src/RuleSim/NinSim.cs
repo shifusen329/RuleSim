@@ -935,6 +935,17 @@ internal sealed class NinSim : IRuleRuntime
     ///     really hit: the same potencies, gauge and debuff windows as the rules get. Combo steps count as in combo. What the model
     ///     says couldn't have happened is counted in Violations (a check of the model, not of the player).
     /// </summary>
+    /// <summary> ReplayLogged calls this every StepMs of the logged timeline (the plan audit reads the rule files' values there). </summary>
+    public Action? OnStep;
+    public int StepMs = 100;
+
+    private void AdvanceTo(int t)
+    {
+        if (OnStep is null) { if (t > T) Advance(t - T); return; }
+        while (T + StepMs < t) { Advance(StepMs); OnStep(); }
+        if (t > T) { Advance(t - T); OnStep(); }
+    }
+
     public void ReplayLogged(int endMs)
     {
         forced = true;
@@ -943,7 +954,7 @@ internal sealed class NinSim : IRuleRuntime
         if (mine.Count > 0) T = Math.Min(0, mine[0].T) - 1;
         foreach (var e in mine)
         {
-            if (e.T > T) Advance(e.T - T);
+            AdvanceTo(e.T);
             if (W.Dead(W.Me, T) || !ByName.TryGetValue(e.Name, out var id)) continue;
             if (Has(NS.TenChiJin))
                 id = id switch
@@ -974,7 +985,7 @@ internal sealed class NinSim : IRuleRuntime
                 AoeCheck = (AoeCheck.Actual + damaged.Count, AoeCheck.ToEdge + Around(tgt, d.Aoe, true).Count, AoeCheck.ToCentre + Around(tgt, d.Aoe, false).Count);
             Resolve(d, d.NeedsTarget ? tgt : W.Me, "logged", damaged.Count > 0 ? damaged : null);
         }
-        if (endMs > T) Advance(endMs - T);
+        AdvanceTo(endMs);
     }
 
     private void UpdateRaidWindow()

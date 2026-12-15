@@ -34,12 +34,12 @@ internal static class NinCommands
     private static readonly string LogsDir = Environment.GetEnvironmentVariable("RR_LOGS") is { Length: > 0 } rrLogs ? rrLogs : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Advanced Combat Tracker", "FFXIVLogs");
     private static readonly string CacheDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RaidReplay", "index");
 
-    public static bool Handles(string[] args) => args.Length > 2 && args[0] is "run" or "timeline" && (args[2] == "nin" || args.Contains("--job=nin") || args.Length > 3 && args[3] == "nin");
+    public static bool Handles(string[] args) => args.Length > 2 && args[0] is "run" or "timeline" or "plan" && (args[2] == "nin" || args.Contains("--job=nin") || args.Length > 3 && args[3] == "nin");
 
     public static int Main(string[] args, EncounterRegistry registry)
     {
         A = args;
-        return args[0] == "timeline" ? Timeline(registry) : Run(registry);
+        return args[0] == "timeline" ? Timeline(registry) : args[0] == "plan" ? PlanAudit(registry) : Run(registry);
     }
 
     private static FileIndex Index(string path, EncounterRegistry reg)
@@ -319,6 +319,139 @@ internal static class NinCommands
             foreach (var g in R.SelectMany(o => o.Base.Fires).GroupBy(kv => kv.Key).OrderByDescending(g => g.Sum(x => x.Value)))
                 Console.WriteLine($"  {g.Sum(x => x.Value) / n,7:0.0} {g.Key}");
         }
+        return 0;
+    }
+
+    /// <summary>
+    ///     plan &lt;log&gt; nin [--me=HEX] [--slot=1|2] [--rules=DIR] [--zone=1363]: every window of the Dancing Mad plan layer
+    ///     (DMU_Mit_NIN.json: the d1* / d2* Feint defines and the s* Shade Shift defines) against what the logged player did.
+    ///     The logged play runs through the model; every 100 ms the plan's own defines are read, so a window is exactly when the
+    ///     rule file says it is. For each window that opened: pressed (and when), or not, with what stood in the way for how
+    ///     long: the cooldown, a mudra or Ten Chi Jin (the plan stands aside), another Feint on the target, dead, no target, or
+    ///     nothing ("free": the button wasn't pressed, or no weave slot came). The melee slot is taken from the Feints the
+    ///     player really pressed unless --slot says. User, 2026-12-14: an audit means every plan window checked.
+    /// </summary>
+    private static int PlanAudit(EncounterRegistry registry)
+    {
+        var rulesSrc = Opt("rules", RepoRules);
+        var zone = Opt("zone", "1363");
+        uint? me = Opt("me", "") is { Length: > 0 } m ? Convert.ToUInt32(m, 16) : null;
+        var dir = Path.Combine(Path.GetTempPath(), $"rulesim_plan_{Environment.ProcessId}");
+        Directory.CreateDirectory(dir);
+        foreach (var f in new[] { "NIN_ST.json", "DMU_Mit_NIN.json" }) File.Copy(Path.Combine(rulesSrc, f), Path.Combine(dir, f), true);
+        File.WriteAllText(Path.Combine(dir, "ZZ_probe.json"), """
+            { "name": "probe", "job": "NIN", "layer": true, "replaces": ["SpinningEdge"],
+              "define": { "pFeintCd": "cd(Feint)", "pShadeCd": "cd(ShadeShift)", "pFeintUp": "debuffAny(Feint)", "pTarget": "hasTarget",
+                          "pMudra": "buff(Mudra)", "pTcj": "buff(TenChiJin)" },
+              "rules": [ { "name": "x", "action": "Wait", "when": "0" } ] }
+            """);
+        string F(double t) => $"{(int)(t / 60)}:{t % 60:00.0}";
+        var total = new Dictionary<string, int[]>();   // window -> opened, pressed, cooldown, other Feint, mudra/TCJ, dead/no target, free
+        foreach (var path in Logs(A[1]))
+        {
+            var idx = Index(path, registry);
+            foreach (var s in idx.Pulls.Where(p => (zone == "any" || p.ZoneId.ToString() == zone) && p.HasDirector && p.EndTicks - p.StartTicks > 30 * TimeSpan.TicksPerSecond
+                                                   && p.Party.Any(x => x.Job == NinJob && (me is null || x.Id == me))))
+            {
+                var r = PullLoader.Load(s, null, registry);
+                var party = r.Party.Count > 0 ? r.Party : r.Players.ToList();
+                var meId = me ?? party.First(p => p.Job == NinJob).Id;
+                var w = new World(r, meId);
+                var sim = NewSim(w, MeasureGcd(w), path);
+                var simMode = A.Any(a => a.StartsWith("--sim"));
+                var files = Compile(sim, dir, simMode ? $"optMeleeSlot={Opt("slot", "1")},{Opt("set", "")}" : "");
+                var plan = files.First(f => f.Defines.Any(d => d.Name == "feintWhen"));
+                var probe = files.First(f => f.Defines.Any(d => d.Name == "pFeintCd")).Defines.ToDictionary(d => d.Name, d => d.Value);
+                var wins = plan.Defines.Where(d => System.Text.RegularExpressions.Regex.IsMatch(d.Name, "^(d[12][a-zA-Z]|s[A-Z])")).ToList();
+                var open = new Dictionary<string, List<(int From, int To)>>();
+                var state = new List<(int T, bool Cd, bool ShadeCd, bool FeintUp, bool Busy, bool Away)>();
+                var was = new Dictionary<string, bool>();
+                sim.OnStep = () =>
+                {
+                    if (sim.T < 0) return;
+                    foreach (var d in wins)
+                    {
+                        var on = d.Value() != 0;
+                        if (on && !was.GetValueOrDefault(d.Name)) (open.TryGetValue(d.Name, out var l) ? l : open[d.Name] = []).Add((sim.T, sim.T));
+                        else if (on) open[d.Name][^1] = (open[d.Name][^1].From, sim.T);
+                        was[d.Name] = on;
+                    }
+                    state.Add((sim.T, probe["pFeintCd"]() > 0.05, probe["pShadeCd"]() > 0.05, probe["pFeintUp"]() != 0, probe["pMudra"]() != 0 || probe["pTcj"]() != 0,
+                        w.Dead(w.Me, sim.T) || probe["pTarget"]() == 0));
+                };
+                var end = EndOf(r);
+                List<(int T, string Name)> mine;
+                if (simMode)
+                {
+                    // --sim: the rule files themselves play the pull (slot from --slot), so every window of a whole kill is tried.
+                    sim.T = StartMs(s);
+                    var nextSample = 0;
+                    while (sim.T < end)
+                    {
+                        sim.Press(files);
+                        var next = Math.Min(sim.NextWake(20), end);
+                        if (next <= sim.T) break;
+                        sim.Advance(next - sim.T);
+                        if (sim.T >= nextSample) { sim.OnStep!(); nextSample = sim.T + sim.StepMs; }
+                    }
+                    mine = sim.Log.Where(e => e.T >= 0).Select(e => (e.T, e.What)).ToList();
+                }
+                else
+                {
+                    sim.ReplayLogged(end);
+                    mine = r.Actions.Where(a => a.Source.Id == meId && a.T >= 0 && a.Name != "attack").GroupBy(a => a.Sequence != 0 ? (long)a.Sequence : ((long)a.ActionId << 32) + a.T)
+                        .Select(g => g.First()).OrderBy(a => a.T).Select(a => (a.T, a.Name)).ToList();
+                }
+                var feints = mine.Where(a => a.Name == "Feint").Select(a => a.T).ToList();
+                var shades = mine.Where(a => a.Name == "Shade Shift").Select(a => a.T).ToList();
+                int In(string prefix) => feints.Count(t => open.Where(kv => kv.Key.StartsWith(prefix)).SelectMany(kv => kv.Value).Any(iv => t >= iv.From - 1500 && t <= iv.To + 1500));
+                var slot = Opt("slot", "") is { Length: > 0 } sl ? int.Parse(sl) : In("d2") > In("d1") ? 2 : 1;
+                Console.WriteLine($"\n===== {Path.GetFileNameWithoutExtension(path)[^8..]} #{s.Ordinal} {w.Me.Name}  {F(end / 1000.0)}  melee slot M{slot}"
+                    + $" ({(simMode ? "the rule files playing" : Opt("slot", "") != "" ? "--slot" : $"from the Feints pressed: {In("d1")} in M1's windows, {In("d2")} in M2's")}); Feint x{feints.Count}, Shade Shift x{shades.Count}");
+                var rows = new List<(int T, string Line)>();
+                foreach (var (name, ivs) in open)
+                {
+                    var isFeint = name[0] == 'd';
+                    if (isFeint && !name.StartsWith($"d{slot}")) continue;
+                    var presses = isFeint ? feints : shades;
+                    foreach (var iv in ivs)
+                    {
+                        var t = total.TryGetValue(name, out var tt) ? tt : total[name] = new int[7];
+                        t[0]++;
+                        var st = state.Where(x => x.T >= iv.From && x.T <= iv.To).ToList();
+                        var len = (iv.To - iv.From + sim.StepMs) / 1000.0;
+                        var press = presses.Where(p => p >= iv.From - 600 && p <= iv.To + 1200).Select(p => (int?)p).FirstOrDefault();
+                        if (press is { } pt)
+                        {
+                            t[1]++;
+                            rows.Add((iv.From, $"   ok      {(isFeint ? "Feint" : "Shade Shift"),-11} {name,-16} {F(iv.From / 1000.0)}-{F(iv.To / 1000.0)} ({len:0.0} s)  pressed {F(pt / 1000.0)}"));
+                            continue;
+                        }
+                        double Sec(Func<(int T, bool Cd, bool ShadeCd, bool FeintUp, bool Busy, bool Away), bool> f) => st.Count(f) * sim.StepMs / 1000.0;
+                        double cd = Sec(x => isFeint ? x.Cd : x.ShadeCd), other = isFeint ? Sec(x => !x.Cd && x.FeintUp) : 0, away = Sec(x => x.Away),
+                            busy = Sec(x => !(isFeint ? x.Cd : x.ShadeCd) && !(isFeint && x.FeintUp) && !x.Away && x.Busy),
+                            free = Sec(x => !(isFeint ? x.Cd : x.ShadeCd) && !(isFeint && x.FeintUp) && !x.Away && !x.Busy);
+                        var nothing = !mine.Any(a => a.T >= iv.From && a.T <= iv.To + 500);
+                        var why = cd >= len - 0.15 ? "on cooldown" : other >= len - cd - 0.15 ? "another Feint on the target" : away >= len - 0.15 ? "dead or no target"
+                            : nothing ? "dead or no target (nothing at all was pressed in it)" : free < 0.65 && busy > 0 ? "MUDRA / TEN CHI JIN in the way" : "FREE but not pressed";
+                        t[why == "on cooldown" ? 2 : why.StartsWith("another") ? 3 : why.StartsWith("MUDRA") ? 4 : why.StartsWith("dead") ? 5 : 6]++;
+                        var during = string.Join(", ", mine.Where(a => a.T >= iv.From - 2500 && a.T <= iv.To + 1500).Select(a => $"{a.Name}{(a.T - iv.From) / 1000.0:+0.0;-0.0}"));
+                        rows.Add((iv.From, $"   MISSED  {(isFeint ? "Feint" : "Shade Shift"),-11} {name,-16} {F(iv.From / 1000.0)}-{F(iv.To / 1000.0)} ({len:0.0} s)  {why}:"
+                            + $" cooldown {cd:0.0} s, other Feint {other:0.0}, mudra/TCJ {busy:0.0}, dead/no target {away:0.0}, free {free:0.0}  [{during}]"));
+                    }
+                }
+                foreach (var (_, line) in rows.OrderBy(x => x.T)) Console.WriteLine(line);
+                // presses outside every window of the slot
+                foreach (var p in feints.Where(p => !open.Where(kv => kv.Key.StartsWith($"d{slot}")).SelectMany(kv => kv.Value).Any(iv => p >= iv.From - 600 && p <= iv.To + 1200)))
+                    Console.WriteLine($"   extra   Feint at {F(p / 1000.0)} outside M{slot}'s windows");
+                foreach (var p in shades.Where(p => !open.Where(kv => kv.Key[0] == 's').SelectMany(kv => kv.Value).Any(iv => p >= iv.From - 600 && p <= iv.To + 1200)))
+                    Console.WriteLine($"   extra   Shade Shift at {F(p / 1000.0)} outside the plan's windows");
+            }
+        }
+        Console.WriteLine("\n===== all pulls: window, opened, pressed, then not pressed because: cooldown / another Feint / mudra or Ten Chi Jin / dead or no target / free");
+        foreach (var (name, t) in total.OrderBy(kv => kv.Key))
+            Console.WriteLine($"   {name,-16} opened {t[0],3}  pressed {t[1],3}  cooldown {t[2],3}  other Feint {t[3],3}  MUDRA/TCJ {t[4],3}  dead {t[5],3}  FREE {t[6],3}");
+        try { Directory.Delete(dir, true); } catch { }
         return 0;
     }
 

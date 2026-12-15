@@ -254,3 +254,27 @@ Change: with two of the party's raid buffs up and Dokumori ready it goes at once
 only (the party's gain isn't scored): the user's pulls unchanged, the five top kills -0.4% (Dokumori's 40 Ninki arrives
 before Kunai's Bane there). Dokumori simply on cooldown cost them 0.6%.
 
+## The plan's windows against the pulls (2026-12-14, 23:00)
+
+The user, mid-raid: Feint did not go out for Forsaken. `RuleSim.dll plan <log> nin` over the day's twelve Dancing Mad pulls
+(M2 in the first eight, M1 in a party with a Samurai after 22:48):
+
+| Window | Slot | Opened | Pressed | Missed, and why |
+|---|---|---|---|---|
+| Mystery Magic 1 (0:34.5, 3.0 s) | M1 | 4 | 3 | 1: True North took the weave, then a Raiton's mudras |
+| Light of Judgment 2 (2:10.0, 2.5 s) | M1 | 3 | 1 | 2: inside the 2:07 burst's Hyosho Ranryu and Ten Chi Jin |
+| Forsaken 1 (3:54.0, 1.8 s) | M1 | 2 | 0 | 1: the Suiton mudras for the 4:09 Kunai's Bane (Ten 0.6 s in); 1: pressed by hand 0.8 s early |
+| Ultima Blaster (8:26.3, 1.4 s) | M2 | 1 | 0 | 1: opened as a Ten Chi Jin ended; Meisui and Tenri Jindo took the weaves |
+| Light of Judgment 1, Ultimate Embrace 1, Wings 2, Thunder III | M2 | 12 | 12 | |
+| Shade Shift, all windows | both | 21 | 20 | 1: nothing pressed in it (the pull was ending) |
+
+The Suiton sits on Forsaken's window in every pull: it is made 16 s before Kunai's Bane, which is 4:09, and the window is
+3:54.0-3:55.8. The two audits earlier that day never looked at the plan.
+
+Fix (`NIN_ST.json`): no mudra sequence starts before a plan Feint window while Feint is ready and no Feint is on the target
+(`planFeintSoon`), and Ten Chi Jin keeps 2.5 s further away (`planFeintSoonTcj`). With the rule files playing the five top
+kills (`plan ... --sim --slot=1|2`): every Feint window of both slots is pressed or already covered by the other melee's
+Feint; 7.4 Feints a kill (6.8 before) for -0.06% potency. Left alone on purpose: one Shade Shift in five kills (Ultima
+Repeater's, behind the Phase 5 opening Ten Chi Jin); holding Ten Chi Jin for Shade Shift windows cost a Ten Chi Jin in 2 of
+5 kills (-0.4%).
+

@@ -1313,6 +1313,19 @@ E2E("RPR examples embedded", new[] { "RPR_ST", "RPR_AoE", "DMU_Mit_RPR" }.All(n 
             && stDefs["mudraPressed"].StartsWith("!jutsuCast1") && stDefs["jutsuCast1"].Contains("justUsed(Raiton, 1)") && stDefs["jutsuCast1"].Contains("justUsed(Rabbit, 1)"),
             stDefs["mudraPressed"]);
     }
+    // 2026-12-14, second audit (8 Dancing Mad pulls): a weaponskill came due out of melee range at both Gravitas puddle drops
+    // (8.6-11.4 s and 26.9-29.9 s after the second Graven Image starts) in every pull, and an opener that began out of range
+    // made a Raiton on the way in (Kunai's Bane at 9.3 s).
+    E2E("NIN_ST: a mudra charge and Phantom Kamaitachi kept for the Gravitas drops (optGravitas, on by default)",
+        stDefs["optGravitas"] == "1" && stDefs["gi2"] == "dmu && castsSeen(GravenImage) == 2"
+        && stDefs["gravReserve"].Contains("castsSeen(LightOfJudgment) == 1 && castsSeen(GravenImage) < 2 && sinceCast(LightOfJudgment) > 12") && stDefs["gravReserve"].Contains("gi2 && sinceCast(GravenImage) < 8.2")
+        && stDefs["gravPkHold"] == "optGravitas && gi2 && sinceCast(GravenImage) < 30.5" && stDefs["pkKeep"].StartsWith("gravPkHold || ")
+        && stDefs["raitonStart"].Contains("!(gravReserve && mudras < 2)") && stDefs["pkNow"].Contains("!inMelee || !pkKeep"), stDefs["gravReserve"]);
+    E2E("NIN_ST: opening out of melee: a dagger, no Raiton on the way in, Dokumori after the dagger (in its range), Kunai's Bane after Spinning Edge",
+        stDefs["rangeOpen"] == "1" && stDefs["daggerOpen"] == "rangeOpen && justUsed(ThrowingDaggers, 4.8)"
+        && stDefs["dokuOpen"].StartsWith("if(optOpener == 4, combo(SpinningEdge) || combo(GustSlash) || daggerOpen && inRange(Dokumori),")
+        && stDefs["kunaiOpen"].Contains("if(optOpener == 4, combo(GustSlash) || daggerOpen && combo(SpinningEdge),")
+        && stDefs["raitonStart"].Contains("optUptimeRaiton && !inMelee && !(opening && rangeOpen)"), stDefs["dokuOpen"]);
     // Dancing Mad's timed gaps (RuleSim scripts/dmu_target_gaps.py: 193 pulls).
     E2E("NIN_ST: leave and return times by the boss's casts",
         stDefs["leaveShortIn"].Contains("castsSeen(GravenImage) == 3") && stDefs["leaveShortIn"].Contains("13.3 - sinceCast(GravenImage)") && stDefs["leaveShortIn"].Contains("15.9 - sinceCast(MysteryMagic)")

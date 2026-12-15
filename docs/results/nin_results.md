@@ -213,3 +213,21 @@ Ninjutsu started in the second before Kunai's Bane (+0.1% and -0.1%), and an ope
 weaponskill (+0.05% and -0.2%).
 
 `NIN_Shukuchi.json` gained `optMudraGuard` (off by default): the button does nothing during a mudra or Ten Chi Jin.
+
+## The second evening (2026-12-14, 21:18-21:35: four Dancing Mad pulls on the changed file)
+
+- Positionals hit 52 of 59 (88%; 72% the evening before). No True North before the opener's burst.
+- **A potion between Jin and the Kassatsu Ninjutsu** (0:06.2, pressed by hand) turned the opener's Hyosho Ranryu into a
+  Rabbit Medium. Second potion Rabbit in nine pulls; rules can't press items, and can't stop a hand press.
+- **The Gravitas puddle drops.** The second Graven Image starts at 77.3-77.7 s in all eight pulls; the player is out of
+  melee range from about 8.6 to 11.4 s after it and again from 26.9 to 29.9 s, and a weaponskill came due in both in every
+  pull: 1.1-2.1 s late each time (3.6 s a pull, three of four pulls a whole GCD at the first). The five top Ninjas don't
+  leave melee range there. `optGravitas` keeps one mudra charge from 1:10 so the out-of-melee Raiton rule has one at the
+  first drop (it leaves the 1:05 Kunai's Bane), and holds Phantom Kamaitachi from the 1:34 Bunshin for the second.
+  Replay: +0.5% on those four pulls, +0.1% on all eight, nothing on the top five.
+- **An opener that starts out of melee** (the pre-pull Suiton is cast from range): one pull made a Raiton and a Raiju on
+  the way in and put Kunai's Bane at 9.3 s; the others threw a dagger and had it at 6.4-6.5 s (4.5 s when in range at
+  the pull). Now: no Raiton before the first Kunai's Bane, Dokumori after the dagger (8 y) and Kunai's Bane after
+  Spinning Edge: 3.9 s in the replay, and every later one 2 s earlier. Scored with `--tcj-break=0` (+0.1%): shifted by
+  2.5 s, the rules' Ten Chi Jin meets movement the logged player made before their own, which is the replay's artifact.
+

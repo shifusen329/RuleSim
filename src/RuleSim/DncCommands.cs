@@ -12,6 +12,7 @@ using WrathCombo.CustomRules;
 ///
 ///   run       all|&lt;log&gt; dnc [--me=HEX] [--rules=DIR] [--set=a=b,...] [--seeds=5] [--from=YYYYMMDD] [--file=substr]
 ///             [--min-active=60] [--detail] [--rate=0.18] [--select=FILE] [--until=P2 (stop at the next phase's start)]
+///             [--gaps[=4] (every stretch of 4 s with nothing to hit: the rules' state, presses and losses, and the logged Dancer's presses)]
 ///   timeline  &lt;log&gt; &lt;pull&gt; dnc --me=HEX [--seed=1] [--from=s --to=s] [--trace]
 ///
 /// Score: personal = potency x (Standard Finish, Technical Finish, Devilment's expected crit/DH, other players' raid buffs);
@@ -266,6 +267,36 @@ internal static class DncCommands
                 lock (DumpLock) File.AppendAllText(dump, sb.ToString());
             }
             foreach (var (rule, n) in sim.RuleFires) fires[rule] = fires.GetValueOrDefault(rule) + n / (double)seeds;
+            // --gaps[=4]: every stretch of that many seconds with nothing to hit (or unable to act), for the first seed: the
+            // rules' state as it began, what they pressed and lost in it, the state as it ended and the first presses after;
+            // and the logged Dancer's presses around the same times (2026-12-14, the phase-transition audit).
+            if (seed == 1 && A.FirstOrDefault(a => a.StartsWith("--gaps")) is { } gapArg)
+            {
+                var minGap = gapArg.Contains('=') ? double.Parse(gapArg[(gapArg.IndexOf('=') + 1)..]) * 1000 : 4000;
+                var sb = new System.Text.StringBuilder();
+                string F(int t) => $"{t / 60000}:{t % 60000 / 1000.0:00.0}";
+                var mine = r.Actions.Where(a => a.Source.Id == dancer.Id && !World.IsAutoName(a.Name)).ToList();
+                string Real(int from, int to, int origin) => string.Join(", ", mine.Where(a => a.T >= from && a.T < to).Select(a => $"{a.Name}{(a.T - origin) / 1000.0:+0.0;-0.0}"));
+                string Sim(int from, int to, int origin) => string.Join(", ", sim.Log.Where(e => e.T >= from && e.T < to).Select(e => $"{e.What}{(e.T - origin) / 1000.0:+0.0;-0.0}"));
+                foreach (var g in sim.Gaps.Where(g => Math.Min(g.Return, end) - g.Leave >= minGap))
+                {
+                    var back = Math.Min(g.Return, end);
+                    sb.AppendLine($"GAP {key} {dancer.Name} {r.PhaseAt(g.Leave)} {F(g.Leave)} for {(back - g.Leave) / 1000.0:0.0} s ({g.Why}){(g.Return > end ? " to the pull's end" : "")}; potency so far {sim.Damage.Where(d => d.T < g.Leave).Sum(d => d.Potency * d.Mult):0}");
+                    sb.AppendLine($"   rules at leave : {g.StateAtLeave}");
+                    sb.AppendLine($"   rules before   : {Sim(g.Leave - 13000, g.Leave, g.Leave)}");
+                    sb.AppendLine($"   rules in gap   : {Sim(g.Leave, back, g.Leave)}");
+                    if (g.Return <= end)
+                    {
+                        sb.AppendLine($"   rules at return: {g.StateAtReturn}");
+                        sb.AppendLine($"   rules after    : {Sim(back, back + 11000, back)}");
+                    }
+                    sb.AppendLine($"   logged before  : {Real(g.Leave - 13000, g.Leave, g.Leave)}");
+                    sb.AppendLine($"   logged in gap  : {Real(g.Leave, back, g.Leave)}");
+                    if (g.Return <= end) sb.AppendLine($"   logged after   : {Real(back, back + 11000, back)}");
+                }
+                sb.AppendLine($"END {key} {dancer.Name} {r.PhaseAt(end - 1)} {F(end)}: potency {sim.Damage.Sum(d => d.Potency * d.Mult):0}; {sim.State()}; last presses: {Sim(end - 9000, end + 1, end)}");
+                lock (DumpLock) Console.Write(sb.ToString());
+            }
         }
         var activeMin = avail / 60000.0;
         return new Outcome(key, dancer.Name, dancer.Id, activeMin, simPot / seeds, realPot, simContrib / seeds, realContrib, k, simGcds / seeds, realGcds,

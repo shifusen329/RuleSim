@@ -206,15 +206,51 @@ internal sealed class DncSim : IRuleRuntime
             }
             int lo = 0, hi = hitsCache.Count - 1, ans = -1;
             while (lo <= hi) { var mid = (lo + hi) / 2; if (hitsCache[mid].T <= T) { ans = mid; lo = mid + 1; } else hi = mid - 1; }
-            if (ans >= 0 && hitsCache[ans].T >= T - 15000 && hitsCache[ans].Target is var lt && lt.IsPresent(T) && lt.IsTargetable(T)) return lt;
-            return W.Bosses.Where(b => b.IsPresent(T) && b.IsTargetable(T) && !b.IsHidden(T)).MaxBy(b => b.MaxHp);
+            if (T < 0) return W.Bosses.Where(b => b.IsPresent(T) && b.IsTargetable(T) && !b.IsHidden(T)).MaxBy(b => b.MaxHp);
+            if (ans >= 0 && hitsCache[ans].T >= T - 15000 && hitsCache[ans].Target is var lt && lt.IsPresent(T) && lt.IsTargetable(T) && Hittable(lt)) return lt;
+            return W.Bosses.Where(b => b.IsPresent(T) && b.IsTargetable(T) && !b.IsHidden(T) && Hittable(b)).MaxBy(b => b.MaxHp);
         }
     }
+
+    private Dictionary<uint, List<int>>? damagedAt;
+
+    /// <summary>
+    ///     NinSim.Hittable's rule (2026-12-14): in combat an enemy is really there when some player damages it between 0.3 s
+    ///     ago and 2 s from now. The log's flags aren't enough: Dancing Mad keeps untouchable copies of its bosses on the
+    ///     field, and in an FFLogs rebuild a boss that leaves on a timer (Phase 4's end) stays targetable, which had this
+    ///     replay dancing and attacking through 31 s the real Dancer couldn't. DNC_HITTABLE=0 restores the flags alone.
+    /// </summary>
+    private bool Hittable(Actor e)
+    {
+        if (!UseHittable || T < 0) return true;
+        if (damagedAt is null)
+        {
+            damagedAt = new();
+            foreach (var a in W.R.Actions.Where(a => a.Source.IsPlayer || a.Source.Kind == ActorKind.Pet))
+                foreach (var h in a.Hits)
+                    if (!h.Target.IsPlayer && h.Kind == HitKind.Damage && h.Damage > 0)
+                        (damagedAt.TryGetValue(h.Target.Id, out var l) ? l : damagedAt[h.Target.Id] = []).Add(h.T);
+            foreach (var l in damagedAt.Values) l.Sort();
+        }
+        if (!damagedAt.TryGetValue(e.Id, out var hitsOn)) return false;
+        var i = hitsOn.BinarySearch(T - 300); if (i < 0) i = ~i;
+        return i < hitsOn.Count && hitsOn[i] <= T + 2000;
+    }
+    private static readonly bool UseHittable = Environment.GetEnvironmentVariable("DNC_HITTABLE") != "0";
+
+    /// <summary> A stretch with nothing to hit, or unable to act (Confused): the state when it began and ended, for --gaps. </summary>
+    public sealed record Gap(int Leave, string Why, string StateAtLeave) { public int Return = int.MaxValue; public string StateAtReturn = ""; }
+    public readonly List<Gap> Gaps = new();
+    private Gap? openGap;
 
     public double Dist(Actor? t) => t is null ? 99 : W.Dist(W.Me, t, T);
 
     /// <summary> Enemies (bosses and adds, present and targetable) within r yalms of the Dancer. </summary>
-    public int EnemiesWithin(double r) => W.R.Actors.Count(a => a.Kind is ActorKind.Boss or ActorKind.Enemy && a.MaxHp > 0 && a.IsPresent(T) && a.IsTargetable(T) && !a.IsHidden(T) && W.Dist(W.Me, a, T) <= r);
+    /// In combat, being damaged by players is what makes an actor an enemy that is there (Hittable): Phase 4's Kefka fails the
+    /// kind / HP / targetable tests in a rebuild while his untouchable copies pass them.
+    public int EnemiesWithin(double r) => UseHittable && T >= 0
+        ? W.R.Actors.Count(a => !a.IsPlayer && a.Kind != ActorKind.Pet && Hittable(a) && W.Dist(W.Me, a, T) <= r)
+        : W.R.Actors.Count(a => a.Kind is ActorKind.Boss or ActorKind.Enemy && a.MaxHp > 0 && a.IsPresent(T) && a.IsTargetable(T) && !a.IsHidden(T) && W.Dist(W.Me, a, T) <= r);
 
     private List<int>? knockbacks;
     public string? Incapacitated()
@@ -346,10 +382,17 @@ internal sealed class DncSim : IRuleRuntime
         }
 
         var tgt = Target;
-        if (T >= 0 && !dead && tgt is not null && Incapacitated() is null)
+        var stuck = Incapacitated();
+        if (T >= 0 && !dead && tgt is not null && stuck is null)
         {
             AvailMs += dt;
             if (T < GcdReadyAt) BusyMs += dt;
+        }
+        if (T >= 0 && !dead)
+        {
+            var away = tgt is null || stuck is not null;
+            if (away && openGap is null) Gaps.Add(openGap = new Gap(T, tgt is null ? "no target" : stuck!, FullState()));
+            else if (!away && openGap is not null) { openGap.Return = T; openGap.StateAtReturn = FullState(); openGap = null; }
         }
     }
 
@@ -420,7 +463,7 @@ internal sealed class DncSim : IRuleRuntime
         if (Trace && T >= TraceFrom && T <= TraceTo && (a, rule) != lastChoice)
         {
             lastChoice = (a, rule);
-            Console.WriteLine($"   trace {SageSim.F(T)} -> {(Defs.TryGetValue(a, out var dd) ? dd.Name : a.ToString())} ({rule}) gcdRem={Math.Max(0, GcdReadyAt - T)} lock={Math.Max(0, LockUntil - T)} tgt={Target?.Name ?? "none"} dist={Dist(Target):0.0} ready={ActionReady(a)} {State()}");
+            Console.WriteLine($"   trace {SageSim.F(T)} -> {(Defs.TryGetValue(a, out var dd) ? dd.Name : a.ToString())} ({rule}) gcdRem={Math.Max(0, GcdReadyAt - T)} lock={Math.Max(0, LockUntil - T)} near15={EnemiesWithin(15)} tgt={Target?.Name ?? "none"} dist={Dist(Target):0.0} ready={ActionReady(a)} {State()}");
         }
         if (!Defs.TryGetValue(a, out var d)) { Unmodelled++; if (gcdFree) AddIdle($"unmodelled action {a}", rule); return; }
         if (d.Kind == AKind.Wait) { if (gcdFree) AddIdle("Wait", rule); return; }
@@ -453,6 +496,8 @@ internal sealed class DncSim : IRuleRuntime
         $"feathers {Feathers} esprit {Esprit} dance {(Dance == 0 ? "-" : Dance == DS.StandardStep ? "Std" : "Tech")}{(Dance != 0 ? $"{StepsDone}" : "")} " +
         string.Join(" ", DS.Procs.Where(Has).Select(p => $"{DS.Name(p).Replace(" ", "")}@{Left(p):0}")) +
         $" sf {Left(DS.StandardFinish):0} tf {Left(DS.TechnicalFinish):0} dev {Left(DS.Devilment):0} cdSS {Cd(DA.StandardStep):0} cdTS {Cd(DA.TechnicalStep):0} cdFl {Cd(DA.Flourish):0}";
+
+    private string FullState() => $"{State()} cdDev {Cd(DA.Devilment):0}";
 
     private void Use(DDef d, Actor? target, string rule)
     {

@@ -2186,7 +2186,27 @@ E2E("mouseover target kind", RuleTargets.TryParseKind("mouseover", out var mouse
             && Prop<bool>(stRules.First(r => Prop<string>(r, "Name") == "Fan Dance (feathers)"), "Weave")
             && Ev(dd["dmuOpener"], 1, 0, 0) == 1 && dd["dmuOpener"] == "optDmuOpener && zone == 1363"
             && dd["flStdBlock"].StartsWith("!optStandardRotation && ")
-            && Wn("Saber Dance (Esprit)") == "esprit >= espritHold" && Wn("Fan Dance (feathers)").Contains("techIn < featherWindow || featherWindow == 0"));
+            && Wn("Saber Dance (Esprit)") == "esprit >= espritHold || esprit >= 50 && p2Check" && Wn("Fan Dance (feathers)").Contains("techIn < featherWindow || featherWindow == 0"));
+        // 2026-12-14 (the phase-change audit on the five top kills): in Dancing Mad's two long absences Flourish goes 4 s
+        // before the boss is back, else Standard Step from 6 s before; Phase 2's kill check takes Esprit from 50 and every
+        // feather in its last 12 s. Flourish is not held before a leave (tried: its recast then misses the next bursts).
+        E2E("DNC_ST / DNC_AoE: Flourish or Standard Step as the boss comes back from a long absence (optLongGaps, on by default)",
+            new[] { "DNC_ST.json", "DNC_AoE.json" }.All(f =>
+            {
+                var set = Rules(f); var rs = RuleList(set);
+                var defs = ((IEnumerable)Prop<object>(set, "Defines")).Cast<object>().ToDictionary(d => (string)d.GetType().GetField("Item1")!.GetValue(d)!, d => (string)d.GetType().GetField("Item2")!.GetValue(d)!);
+                var fl = rs.FirstOrDefault(r => Prop<string>(r, "Name") == "Flourish (long gap: the boss is nearly back)");
+                var ss = rs.FirstOrDefault(r => Prop<string>(r, "Name") == "Standard Step (long gap: the boss is nearly back)");
+                return fl is not null && ss is not null && Prop<uint>(fl, "ActionId") == 16013 && !Prop<bool>(fl, "Weave") && Prop<uint>(ss, "ActionId") == 15997
+                    && Prop<string>(fl, "WhenSource").StartsWith("awayLong && backIn < flourishBack && backIn > 0.3 && !dancing && !buff(FinishingMoveReady)")
+                    && Prop<string>(ss, "WhenSource") == "awayLong && backIn < stdBack && backIn > 0.3 && !dancing && !buff(FinishingMoveReady) && cd(Flourish) > backIn"
+                    && rs.IndexOf(fl) < rs.IndexOf(ss) && rs.IndexOf(ss) < rs.FindIndex(r => Prop<string>(r, "Name") == "Standard Step (P1 -> P2 gap)")
+                    && defs["optLongGaps"] == "1" && defs["awayLong"] == "inCombat && !hasTarget && backIn < 90" && defs["flourishBack"] == "4" && defs["stdBack"] == "6"
+                    && defs["backIn"].StartsWith("if(!optLongGaps || zone != 1363, 99,") && defs["backIn"].Contains("55.3 - sinceCast(UltimateEmbrace)") && defs["backIn"].Contains("36.1 - sinceCast(UltimaUpsurge)");
+            }));
+        E2E("DNC_ST: Phase 2's kill check takes the last Esprit and feathers; Flourish isn't held for a leave",
+            dd["p2Check"] == "zone == 1363 && castsSeen(LightOfJudgment) == 3 && sinceCast(LightOfJudgment) > 32.8 && sinceCast(LightOfJudgment) < 44.8"
+            && Wn("Fan Dance (feathers)").EndsWith("|| techUp || p2Check)") && !Wn("Flourish").Contains("leave"));
         E2E("DNC_ST: standard rotation Tillana: straight away under 50 Esprit as the burst starts, else at 30 or less",
             Ev(dd["tillanaNow"], 1, 40, 18.5) == 1 && Ev(dd["tillanaNow"], 1, 60, 18.5) == 0 && Ev(dd["tillanaNow"], 1, 40, 12) == 0
             && Ev(dd["tillanaNow"], 1, 30, 12) == 1 && Ev(dd["tillanaNow"], 0, 50, 12) == 1 && Ev(dd["tillanaNow"], 0, 60, 18.5) == 0

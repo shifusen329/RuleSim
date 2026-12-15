@@ -10,6 +10,13 @@ Notable changes to RuleSim. It has no versions; entries are by date.
 - **`scripts/nin_live_bench.sh`:** a Ninja rule file replayed over a folder of your own cut runs (real positions and facing), with positionals missed by the rules and by the logged play.
 - RuleHarness: checks for `NIN_ST.json`'s positional choice, True North timing, the pre-pull Rabbit Medium recovery and the longer mudra watch, and `NIN_Shukuchi.json`'s `optMudraGuard`.
 - `docs/results/nin_results.md`: the audit of the first live pulls and what changed.
+- **Dancer replay:** `run ... dnc --gaps[=4]` prints every stretch with nothing to hit: the rules' state at the leave and the return, what they pressed and lost in between, and the logged Dancer's presses; the trace shows the enemies within 15 y.
+- RuleHarness: `DNC_ST.json` / `DNC_AoE.json` `optLongGaps` and Phase 2's Esprit and feather check.
+- `docs/results/dnc_results.md`: the phase-change audit.
+
+### Fixed
+
+- **Dancer replay attacked an absent boss.** It trusted the log's targetable flags; it now uses the Ninja replay's rule (an enemy is there while a player is damaging it). On FFLogs rebuilds the rules' lead over the five top Dancers was 4 points too high (Phase 4's 31 s exit), on party logs 1.7. `DNC_HITTABLE=0` restores the old behaviour.
 
 ## 2026-12-13
 

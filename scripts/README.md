@@ -114,6 +114,10 @@ Shareable analysis and run scripts (the user, 2026-11-03: every shareable script
   for the Simple Mode fixture) and prints the rules against each player's own play; `--ab=define=value` for an A/B,
   `--by-action` for the gap by action. `stress` runs the file pressed four ways (held key and mashing, with status lag)
   and counts the Rabbit Mediums.
+- `dnc_saber_audit.py <ACT log> [...] [--me id] [--zone 553] [--min 60] [--hold 80] [--list]`: what your Dancer pressed
+  instead of Saber Dance while it had 50 Esprit or more, from the log's own gauge lines: by action and potency, split
+  under Technical Finish / outside it at 50-79 Esprit / outside it at 80 or more, and the GCDs pressed at 100 Esprit
+  (2026-12-14: 269 weaker GCDs in 40 minutes, all at 50-79 outside the burst, the standard rotation's pooling).
 - `nin_audit.py <ACT log> [...] [--me id] [--zone 553] [--min 60] [--slack 0.12] [--gap 4.5] [--list --from s --to s]`: an audit
   of your own Ninja pulls from the log alone, any zone: the GCD clock (time over each weaponskill's, mudra's and
   Ninjutsu's lock, by what came before, what was woven and what came next; gaps over `--gap` are downtime), mudra step

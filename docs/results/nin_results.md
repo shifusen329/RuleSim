@@ -231,3 +231,26 @@ weaponskill (+0.05% and -0.2%).
   Spinning Edge: 3.9 s in the replay, and every later one 2 s earlier. Scored with `--tcj-break=0` (+0.1%): shifted by
   2.5 s, the rules' Ten Chi Jin meets movement the logged player made before their own, which is the replay's artifact.
 
+## Dokumori against the party's raid buffs (2026-12-14)
+
+`scripts/nin_doku_drift.py` on the user's eight Dancing Mad pulls (party buffs: Chain Stratagem, Searing Light, Arcane
+Circle, and Battle Voice and Radiant Finale or Technical Finish):
+
+| Dokumori | Pulls | Drift on a 120 s clock | The party's own drift | Party buffs before it (median) | Of their 20 s covered |
+|---|---|---|---|---|---|
+| 1 (opener) | 8 | 0 | 0 | 1.6 s | 91% |
+| 2 (2:00) | 6 | +1.4 s | +0.5 s | 2.7 s | 86% |
+| 3 (4:00) | 3 | +3.9 s | +1.7 s | 3.3 s | 81% |
+| 4 (6:00) | 1 | +9.4 s | +1.5 s | 8.1 s | 58% |
+| 5 (8:00) | 1 | +11.3 s | +2.1 s | 9.5 s | 52% |
+| 6 (10:00) | 1 | +13.2 s | +3.0 s | 9.4 s | 47% |
+
+The file pressed Dokumori 2.2 s before Kunai's Bane came back, so it waited 1.2-5.0 s past its own cooldown every time
+and took on all of Kunai's Bane's slip (weave-slot waits, and out of melee range at 4:09 and 6:12). The other players'
+damage inside its 21 s, over the eleven later presses: 82.1M as pressed; +5.4% had each been pressed as it came up; +13%
+on a 120.5 s clock from the first; +18.6% at the best start (windows 4 to 6: +40% to +107%).
+
+Change: with two of the party's raid buffs up and Dokumori ready it goes at once (`optDokumoriParty`). Replay, own potency
+only (the party's gain isn't scored): the user's pulls unchanged, the five top kills -0.4% (Dokumori's 40 Ninki arrives
+before Kunai's Bane there). Dokumori simply on cooldown cost them 0.6%.
+

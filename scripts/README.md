@@ -118,6 +118,11 @@ Shareable analysis and run scripts (the user, 2026-11-03: every shareable script
   instead of Saber Dance while it had 50 Esprit or more, from the log's own gauge lines: by action and potency, split
   under Technical Finish / outside it at 50-79 Esprit / outside it at 80 or more, and the GCDs pressed at 100 Esprit
   (2026-12-14: 269 weaker GCDs in 40 minutes, all at 50-79 outside the burst, the standard rotation's pooling).
+- `nin_doku_drift.py <ACT log> [...] [--me id] [--zone 553] [--min 100] [--own Dokumori] [--dur 21]`: your Dokumori against
+  the party's raid buffs: each press with its interval and drift on a 120 s clock, every other player's raid buff of that
+  window (seconds after yours, how much of it Dokumori covers, their own drift), Kunai's Bane after it, and the other
+  players' damage inside its 21 s as pressed, had it been pressed when it came up, on a 120.5 s clock and at the best
+  start (2026-12-14: 13 s of drift by the sixth window, 47% of the party's buffs covered).
 - `nin_audit.py <ACT log> [...] [--me id] [--zone 553] [--min 60] [--slack 0.12] [--gap 4.5] [--list --from s --to s]`: an audit
   of your own Ninja pulls from the log alone, any zone: the GCD clock (time over each weaponskill's, mudra's and
   Ninjutsu's lock, by what came before, what was woven and what came next; gaps over `--gap` are downtime), mudra step

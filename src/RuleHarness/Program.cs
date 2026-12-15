@@ -1326,6 +1326,13 @@ E2E("RPR examples embedded", new[] { "RPR_ST", "RPR_AoE", "DMU_Mit_RPR" }.All(n 
         && stDefs["dokuOpen"].StartsWith("if(optOpener == 4, combo(SpinningEdge) || combo(GustSlash) || daggerOpen && inRange(Dokumori),")
         && stDefs["kunaiOpen"].Contains("if(optOpener == 4, combo(GustSlash) || daggerOpen && combo(SpinningEdge),")
         && stDefs["raitonStart"].Contains("optUptimeRaiton && !inMelee && !(opening && rangeOpen)"), stDefs["dokuOpen"]);
+    // 2026-12-14 (user: "calculate the Dokumori drift with party raid buffs"; scripts/nin_doku_drift.py): Dokumori followed
+    // Kunai's Bane's cooldown and slipped with it. With two party raid buffs up it now goes at once (optDokumoriParty).
+    E2E("NIN_ST: Dokumori 2.2 s before Kunai's Bane, or at once with two party raid buffs up (optDokumoriParty, on by default)",
+        stDefs["optDokumoriParty"] == "1" && stDefs["dokuWith"] == "2" && stDefs["dokuLead"] == "2.2"
+        && stDefs["dokuParty"] == "optDokumoriParty && raidBuffs >= dokuWith && kunaiCd < 20"
+        && Prop<string>(R(st, "Dokumori"), "WhenSource") == "hasTarget && !dokuHold && if(opening, dokuOpen, shadow && kunaiCd < dokuLead || dokuParty || kunaiHold || dying) && leaveIn > 8",
+        Prop<string>(R(st, "Dokumori"), "WhenSource"));
     // Dancing Mad's timed gaps (RuleSim scripts/dmu_target_gaps.py: 193 pulls).
     E2E("NIN_ST: leave and return times by the boss's casts",
         stDefs["leaveShortIn"].Contains("castsSeen(GravenImage) == 3") && stDefs["leaveShortIn"].Contains("13.3 - sinceCast(GravenImage)") && stDefs["leaveShortIn"].Contains("15.9 - sinceCast(MysteryMagic)")

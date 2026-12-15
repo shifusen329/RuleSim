@@ -1320,7 +1320,7 @@ E2E("RPR examples embedded", new[] { "RPR_ST", "RPR_AoE", "DMU_Mit_RPR" }.All(n 
         stDefs["optGravitas"] == "1" && stDefs["gi2"] == "dmu && castsSeen(GravenImage) == 2"
         && stDefs["gravReserve"].Contains("castsSeen(LightOfJudgment) == 1 && castsSeen(GravenImage) < 2 && sinceCast(LightOfJudgment) > 12") && stDefs["gravReserve"].Contains("gi2 && sinceCast(GravenImage) < 8.2")
         && stDefs["gravPkHold"] == "optGravitas && gi2 && sinceCast(GravenImage) < 30.5" && stDefs["pkKeep"].StartsWith("gravPkHold || ")
-        && stDefs["raitonStart"].Contains("!(gravReserve && mudras < 2)") && stDefs["pkNow"].Contains("!inMelee || !pkKeep"), stDefs["gravReserve"]);
+        && stDefs["raitonStart"].Contains("!(gravReserve && mudras < 2)") && stDefs["pkNow"].Contains("!pkKeep"), stDefs["gravReserve"]);
     // 2026-12-14 (user: "Why am I wasting a GCD on Throwing Knife in the ... opener?"): Kefka walks in from 10 y north and is
     // 0.2-9 y out of melee range when the first GCD comes up; the press now waits for him (up to 2.5 s), ahead of the dagger.
     E2E("NIN_ST: the opener waits for melee range (2.5 s at most) instead of throwing a dagger",
@@ -1348,6 +1348,20 @@ E2E("RPR examples embedded", new[] { "RPR_ST", "RPR_AoE", "DMU_Mit_RPR" }.All(n 
         && new[] { "kassStart", "suitonStart", "raitonStart" }.All(d => stDefs[d].StartsWith("!planFeintSoon && "))
         && Prop<string>(R(st, "Ten Chi Jin"), "WhenSource").EndsWith("&& !planFeintSoonTcj") && stDefs["planFeintSoonTcj"].StartsWith("planFeintSoon || dmu && cd(Feint) < 3.5")
         && stDefs["planFeintSoonTcj"].Contains("sinceCast(Trance) >= 14.0") && !stDefs.ContainsKey("planShadeSoon"), stDefs["planFeintSoon"]);
+    // 2026-12-14 (user: "I am dumping a lot of resources that can be carried into P2 at the end of P1"): Phase 1 ends on a timer
+    // and asks only for under 15%; Phase 2 ends on a kill check. Carried once Kefka is on course for that: Bunshin, Kassatsu
+    // (pressed in the last 3 s, Hyosho Ranryu cast at the return), Ninki, Phantom Kamaitachi. Kunai's Bane and Dream Within a
+    // Dream are not held (measured: -6,800 and -330 potency in Phase 2).
+    E2E("NIN_ST: the end of Phase 1 carries Bunshin, Kassatsu, Ninki and Phantom Kamaitachi into Phase 2, never Kunai's Bane (optP1Carry)",
+        stDefs["optP1Carry"] == "1" && stDefs["p1Last"] == "dmu && castsSeen(MysteryMagic) == 3 && sinceCast(MysteryMagic) < 19"
+        && stDefs["p1Carry"] == "optP1Carry && p1Last && hasTarget && targetHp > 0 && targetHp < p1Need + p1Rate * p1LeaveIn" && stDefs["p1Need"] == "15"
+        && Prop<string>(R(st, "Bunshin"), "WhenSource").EndsWith("&& !p1Carry") && Prop<string>(R(st, "Kassatsu"), "WhenSource").EndsWith("&& !p1Carry")
+        && Prop<string>(R(st, "Kassatsu (kept for Phase 2)"), "WhenSource") == "p1Carry && !kassUp && p1LeaveIn < 3" && At(st, "Kassatsu (kept for Phase 2)") == At(st, "Kassatsu") - 1
+        && Prop<uint>(R(st, "Hyosho Ranryu for the return: Ten"), "ActionId") == 18805 && !Prop<bool>(R(st, "Hyosho Ranryu for the return: Ten"), "CheckReady")
+        && At(st, "Hyosho Ranryu for the return: Ten") < At(st, "Mudras for the return: Ten") && At(st, "Kassatsu (Kefka is away: for Phase 2)") < At(st, "Nothing to hit")
+        && stDefs["ninkiCap"].StartsWith("if(p1Carry, 95,") && stDefs["pkNow"].Contains("!inMelee || !p1Carry && (")
+        && !Prop<string>(R(st, "Kunai's Bane"), "WhenSource").Contains("p1Carry") && !Prop<string>(R(st, "Dream Within a Dream"), "WhenSource").Contains("p1Carry")
+        && stDefs["dying"].EndsWith("&& !p1Last"), stDefs["p1Carry"]);
     // Dancing Mad's timed gaps (RuleSim scripts/dmu_target_gaps.py: 193 pulls).
     E2E("NIN_ST: leave and return times by the boss's casts",
         stDefs["leaveShortIn"].Contains("castsSeen(GravenImage) == 3") && stDefs["leaveShortIn"].Contains("13.3 - sinceCast(GravenImage)") && stDefs["leaveShortIn"].Contains("15.9 - sinceCast(MysteryMagic)")

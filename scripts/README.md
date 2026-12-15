@@ -125,6 +125,13 @@ Shareable analysis and run scripts (the user, 2026-11-03: every shareable script
   target, or free and not pressed) and the presses around it. The melee slot comes from the Feints really pressed. `--sim`
   lets the rule files play the pull instead (`--slot`), so every window of a whole kill is tried for both slots before a
   change ships (2026-12-14: the Forsaken Feint behind the Suiton mudras).
+- Burst-window report (a replay command): `dotnet RuleSim.dll bursts <log> <pull|all> nin [--me=HEX] [--set=...] [--rules=DIR]
+  [--min-buffs=2]`: where the rule files put Kunai's Bane, Dokumori, Kassatsu, Hyosho Ranryu, Ten Chi Jin, Meisui, Zesho
+  Meppo, Tenri Jindo, Dream Within a Dream, Bunshin and Phantom Kamaitachi against the party's 2-minute windows (every
+  stretch with two or more of the other players' raid buffs up): per window what was pressed in it and when, what was
+  pressed outside every window, and the potency that lands in a window, under Kunai's Bane, and under both. Run it with
+  `--set` (or two `--rules` folders) before and after a change (2026-12-14: a carried Kassatsu had moved Hyosho Ranryu out
+  of the 6:00 window; Ten Chi Jin could fall a minute off the windows after a missed one).
 - `nin_doku_drift.py <ACT log> [...] [--me id] [--zone 553] [--min 100] [--own Dokumori] [--dur 21]`: your Dokumori against
   the party's raid buffs: each press with its interval and drift on a 120 s clock, every other player's raid buff of that
   window (seconds after yours, how much of it Dokumori covers, their own drift), Kunai's Bane after it, and the other

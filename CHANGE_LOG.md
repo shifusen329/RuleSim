@@ -15,6 +15,7 @@ Notable changes to RuleSim. It has no versions; entries are by date.
 - `docs/results/dnc_results.md`: the phase-change audit.
 
 - **`plan <log> nin [--sim]`:** every window of the Ninja's Dancing Mad plan against the logged play (pressed, or missed and why), or with the rule files playing whole kills for either melee slot.
+- **`bursts <log> <pull|all> nin`:** the rule files' big cooldowns against the party's 2-minute windows, with the potency landing inside them.
 - **`scripts/nin_doku_drift.py`, `scripts/dnc_saber_audit.py`:** Dokumori against the party's raid buffs; what a Dancer pressed instead of Saber Dance.
 
 ### Fixed

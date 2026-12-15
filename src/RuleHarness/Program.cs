@@ -1346,22 +1346,23 @@ E2E("RPR examples embedded", new[] { "RPR_ST", "RPR_AoE", "DMU_Mit_RPR" }.All(n 
         stDefs["planFeintSoon"].StartsWith("dmu && cd(Feint) < 1 && hasTarget && !debuffAny(Feint) && (enemyCastIn(Forsaken) < 4.8 && castsSeen(Forsaken) <= 2")
         && stDefs["planFeintSoon"].Contains("enemyCastIn(LightOfJudgment) < 5.5") && stDefs["planFeintSoon"].Contains("enemyCastIn(MysteryMagic) < 6 && castsSeen(MysteryMagic) == 1")
         && new[] { "kassStart", "suitonStart", "raitonStart" }.All(d => stDefs[d].StartsWith("!planFeintSoon && "))
-        && Prop<string>(R(st, "Ten Chi Jin"), "WhenSource").EndsWith("&& !planFeintSoonTcj") && stDefs["planFeintSoonTcj"].StartsWith("planFeintSoon || dmu && cd(Feint) < 3.5")
+        && Prop<string>(R(st, "Ten Chi Jin"), "WhenSource").EndsWith("&& !planFeintSoonTcj && tcjEven") && stDefs["planFeintSoonTcj"].StartsWith("planFeintSoon || dmu && cd(Feint) < 3.5")
         && stDefs["planFeintSoonTcj"].Contains("sinceCast(Trance) >= 14.0") && !stDefs.ContainsKey("planShadeSoon"), stDefs["planFeintSoon"]);
-    // 2026-12-14 (user: "I am dumping a lot of resources that can be carried into P2 at the end of P1"): Phase 1 ends on a timer
-    // and asks only for under 15%; Phase 2 ends on a kill check. Carried once Kefka is on course for that: Bunshin, Kassatsu
-    // (pressed in the last 3 s, Hyosho Ranryu cast at the return), Ninki, Phantom Kamaitachi. Kunai's Bane and Dream Within a
-    // Dream are not held (measured: -6,800 and -330 potency in Phase 2).
-    E2E("NIN_ST: the end of Phase 1 carries Bunshin, Kassatsu, Ninki and Phantom Kamaitachi into Phase 2, never Kunai's Bane (optP1Carry)",
+    // 2026-12-14 (user: "I am dumping a lot of resources that can be carried into P2 at the end of P1", then "See that your
+    // fix does not take high potency cooldowns out of the 2 minute burst window"): Phase 1 ends on a timer and asks only for
+    // under 15%. Carried once Kefka is on course for that: Bunshin, Ninki, Phantom Kamaitachi. NOT Kassatsu (carrying it put
+    // Hyosho Ranryu 12-17 s into every later window and out of the 6:00 one), Kunai's Bane or Dream Within a Dream.
+    E2E("NIN_ST: the end of Phase 1 carries Bunshin, Ninki and Phantom Kamaitachi only; no burst-window cooldown is moved (optP1Carry)",
         stDefs["optP1Carry"] == "1" && stDefs["p1Last"] == "dmu && castsSeen(MysteryMagic) == 3 && sinceCast(MysteryMagic) < 19"
         && stDefs["p1Carry"] == "optP1Carry && p1Last && hasTarget && targetHp > 0 && targetHp < p1Need + p1Rate * p1LeaveIn" && stDefs["p1Need"] == "15"
-        && Prop<string>(R(st, "Bunshin"), "WhenSource").EndsWith("&& !p1Carry") && Prop<string>(R(st, "Kassatsu"), "WhenSource").EndsWith("&& !p1Carry")
-        && Prop<string>(R(st, "Kassatsu (kept for Phase 2)"), "WhenSource") == "p1Carry && !kassUp && p1LeaveIn < 3" && At(st, "Kassatsu (kept for Phase 2)") == At(st, "Kassatsu") - 1
-        && Prop<uint>(R(st, "Hyosho Ranryu for the return: Ten"), "ActionId") == 18805 && !Prop<bool>(R(st, "Hyosho Ranryu for the return: Ten"), "CheckReady")
-        && At(st, "Hyosho Ranryu for the return: Ten") < At(st, "Mudras for the return: Ten") && At(st, "Kassatsu (Kefka is away: for Phase 2)") < At(st, "Nothing to hit")
-        && stDefs["ninkiCap"].StartsWith("if(p1Carry, 95,") && stDefs["pkNow"].Contains("!inMelee || !p1Carry && (")
-        && !Prop<string>(R(st, "Kunai's Bane"), "WhenSource").Contains("p1Carry") && !Prop<string>(R(st, "Dream Within a Dream"), "WhenSource").Contains("p1Carry")
+        && Prop<string>(R(st, "Bunshin"), "WhenSource").EndsWith("&& !p1Carry") && stDefs["ninkiCap"].StartsWith("if(p1Carry, 95,") && stDefs["pkNow"].Contains("!inMelee || !p1Carry && (")
+        && new[] { "Kunai's Bane", "Dokumori", "Kassatsu", "Ten Chi Jin", "Meisui", "Tenri Jindo", "Dream Within a Dream" }.All(n => !Prop<string>(R(st, n), "WhenSource").Contains("p1Carry"))
+        && st.All(r => !Prop<string>(r, "Name").Contains("kept for Phase 2") && !Prop<string>(r, "Name").StartsWith("Hyosho Ranryu for the return"))
         && stDefs["dying"].EndsWith("&& !p1Last"), stDefs["p1Carry"]);
+    // Ten Chi Jin stays on the Dokumori (2-minute) window: after a missed one it waits for the next instead of going a minute
+    // later and staying a minute off the party's buffs (RuleSim `bursts`: Ten Chi Jin in a party window 41 of 47 -> 45 of 47).
+    E2E("NIN_ST: Ten Chi Jin only in the Dokumori window (tcjEven)",
+        stDefs["tcjSync"] == "1" && stDefs["tcjEven"] == "!tcjSync || dokuUp || dokuCd > 62 || dokuHold || dying || kunaiHold");
     // Dancing Mad's timed gaps (RuleSim scripts/dmu_target_gaps.py: 193 pulls).
     E2E("NIN_ST: leave and return times by the boss's casts",
         stDefs["leaveShortIn"].Contains("castsSeen(GravenImage) == 3") && stDefs["leaveShortIn"].Contains("13.3 - sinceCast(GravenImage)") && stDefs["leaveShortIn"].Contains("15.9 - sinceCast(MysteryMagic)")

@@ -278,3 +278,37 @@ Feint; 7.4 Feints a kill (6.8 before) for -0.06% potency. Left alone on purpose:
 Repeater's, behind the Phase 5 opening Ten Chi Jin); holding Ten Chi Jin for Shade Shift windows cost a Ten Chi Jin in 2 of
 5 kills (-0.4%).
 
+## The end of Phase 1, and the 2-minute windows (2026-12-14/15)
+
+The user: resources that could be carried into Phase 2 were being spent at the end of Phase 1; then: "See that your fix
+does not take high potency cooldowns out of the 2 minute burst window".
+
+Phase 1 ends on a timer and asks only that Kefka is under 15%; Phase 2 ends on a kill check. Each thing spent in Phase 1's
+last 15 s was held alone on the five top kills (Phase 2 potency, 66,655 a kill without): Kunai's Bane -6,800, Dream Within
+a Dream -330, a Raiju stack -30, Phantom Kamaitachi +50, Ninki +170, Kassatsu (pressed in the last 3 s, Hyosho Ranryu cast
+at the return) +400, Bunshin +900. The 60 s cooldowns get three uses in Phase 2 either way.
+
+`RuleSim.dll bursts` then showed what the potency figure hid: with Kassatsu carried, Kassatsu comes back 12 s late for the
+rest of the kill, Hyosho Ranryu lands 12-17 s into each 2-minute window instead of 5-7 s, and the 6:00 window has none
+(Hyosho Ranryu in a party window 8 of 16 -> 6 of 14 on one kill). Kassatsu is not carried. `optP1Carry` holds Bunshin,
+Ninki and Phantom Kamaitachi only: +660 potency in Phase 2 (+1.0%) for 590 less in Phase 1.
+
+The same report on every version, the user's own 12 pulls (their party's windows), in a window / all uses:
+
+| | Before 2026-12-14 | Live | With `optP1Carry` |
+|---|---|---|---|
+| Ten Chi Jin, Meisui, Zesho Meppo, Tenri Jindo | 35/35, 34/34, 33/33, 35/35 | the same | the same |
+| Hyosho Ranryu | 33/59 | 33/59 | 33/59 |
+| Kunai's Bane, seconds into the window | +4.0 | +2.9 | +2.9 |
+| Potency in a party window, a pull | 33,736 | 33,706 | 33,696 |
+| Potency under Kunai's Bane and a party window | 26,601 | 27,649 | 27,682 |
+
+On the five top kills (other parties' buff timings) the evening's changes had put about 5% less potency inside the windows
+than before: the opener that follows a dagger (Kunai's Bane 2 s earlier than those parties' buffs) and Dokumori going with
+the party's buffs. Both suit the user's party, whose buffs come 1.6 s before their Dokumori.
+
+One standing weakness found: after a missed window (Kefka leaving at Phase 4's end, a 1.5 s slip) Ten Chi Jin went in the
+next Kunai's Bane a minute later and stayed a minute off the party's buffs (no Ten Chi Jin in the 14:13, 16:19 and 18:19
+windows of one kill). It now waits for the Kunai's Bane that has Dokumori (`tcjEven`): Ten Chi Jin in a party window 44 of
+48 -> 46 of 48 as M1 and 41 of 47 -> 45 of 47 as M2 on the five kills.
+

@@ -34,12 +34,12 @@ internal static class NinCommands
     private static readonly string LogsDir = Environment.GetEnvironmentVariable("RR_LOGS") is { Length: > 0 } rrLogs ? rrLogs : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Advanced Combat Tracker", "FFXIVLogs");
     private static readonly string CacheDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RaidReplay", "index");
 
-    public static bool Handles(string[] args) => args.Length > 2 && args[0] is "run" or "timeline" or "plan" && (args[2] == "nin" || args.Contains("--job=nin") || args.Length > 3 && args[3] == "nin");
+    public static bool Handles(string[] args) => args.Length > 2 && args[0] is "run" or "timeline" or "plan" or "bursts" && (args[2] == "nin" || args.Contains("--job=nin") || args.Length > 3 && args[3] == "nin");
 
     public static int Main(string[] args, EncounterRegistry registry)
     {
         A = args;
-        return args[0] == "timeline" ? Timeline(registry) : args[0] == "plan" ? PlanAudit(registry) : Run(registry);
+        return args[0] == "timeline" ? Timeline(registry) : args[0] == "plan" ? PlanAudit(registry) : args[0] == "bursts" ? Bursts(registry) : Run(registry);
     }
 
     private static FileIndex Index(string path, EncounterRegistry reg)
@@ -452,6 +452,79 @@ internal static class NinCommands
         foreach (var (name, t) in total.OrderBy(kv => kv.Key))
             Console.WriteLine($"   {name,-16} opened {t[0],3}  pressed {t[1],3}  cooldown {t[2],3}  other Feint {t[3],3}  MUDRA/TCJ {t[4],3}  dead {t[5],3}  FREE {t[6],3}");
         try { Directory.Delete(dir, true); } catch { }
+        return 0;
+    }
+
+    private static readonly string[] BurstActions = ["Kunai's Bane", "Dokumori", "Kassatsu", "Hyosho Ranryu", "Goka Mekkyaku", "Ten Chi Jin", "Meisui", "Zesho Meppo",
+        "Tenri Jindo", "Dream Within a Dream", "Bunshin", "Phantom Kamaitachi"];
+
+    /// <summary>
+    ///     bursts &lt;log&gt; &lt;pull&gt; nin [--me=HEX] [--set=...] [--rules=DIR] [--min-buffs=2]: where the rule files put the big
+    ///     cooldowns against the party's 2-minute windows. A window is every stretch with --min-buffs or more of the other
+    ///     players' raid buffs up (on you, or debuffs on your target). Per window: its time, and each Kunai's Bane, Dokumori,
+    ///     Kassatsu, Hyosho Ranryu / Goka Mekkyaku, Ten Chi Jin, Meisui, Zesho Meppo, Tenri Jindo, Dream Within a Dream,
+    ///     Bunshin and Phantom Kamaitachi pressed in it (seconds after it opened). Then what was pressed outside every window,
+    ///     with whether Kunai's Bane was up. Run it twice with --set to see what a change moves out of the windows
+    ///     (2026-12-14, user: "See that your fix does not take high potency cooldowns out of the 2 minute burst window").
+    /// </summary>
+    private static int Bursts(EncounterRegistry registry)
+    {
+        var path = Logs(A[1])[0];
+        var idx = Index(path, registry);
+        if (A[2] == "all")
+        {
+            // every Ninja pull of the log that lasted --min-len seconds (150): one block each
+            var minLen = double.Parse(Opt("min-len", "150"));
+            foreach (var p in idx.Pulls.Where(p => p.HasDirector && (p.EndTicks - p.StartTicks) / (double)TimeSpan.TicksPerSecond >= minLen && p.Party.Any(x => x.Job == NinJob)))
+                BurstsOne(registry, path, idx.Pulls.First(q => q.Ordinal == p.Ordinal));
+            return 0;
+        }
+        return BurstsOne(registry, path, idx.Pulls.First(p => p.Ordinal == int.Parse(A[2])));
+    }
+
+    private static int BurstsOne(EncounterRegistry registry, string path, PullSummary s)
+    {
+        var ordinal = s.Ordinal;
+        var r = PullLoader.Load(s, null, registry);
+        var party = r.Party.Count > 0 ? r.Party : r.Players.ToList();
+        var meId = Opt("me", "") is { Length: > 0 } m ? Convert.ToUInt32(m, 16) : party.First(p => p.Job == NinJob).Id;
+        var w = new World(r, meId);
+        var (run, sim) = Simulate(s, w, r, Opt("rules", RepoRules), Opt("set", ""), MeasureGcd(w), path);
+        var end = EndOf(r);
+        var need = int.Parse(Opt("min-buffs", "2"));
+        var wins = new List<(int From, int To)>();
+        for (var t = 0; t < end; t += 250)
+        {
+            if (w.RaidBuffs(w.Target(t), t).Count < need) continue;
+            if (wins.Count > 0 && t - wins[^1].To <= 3000) wins[^1] = (wins[^1].From, t);
+            else wins.Add((t, t));
+        }
+        wins = wins.Where(x => x.To - x.From >= 5000).ToList();
+        string F(int t) => $"{t / 60000}:{t % 60000 / 1000.0:00.0}";
+        bool Kunai(int t) => run.KunaiAt.Any(k => t >= k && t <= k + 16250);
+        var acts = sim.Log.Where(e => e.T >= 0 && BurstActions.Contains(e.What)).Select(e => (e.T, e.What)).ToList();
+        Console.WriteLine($"{Path.GetFileNameWithoutExtension(path)[^8..]} #{ordinal} {w.Me.Name}; set {Opt("set", "-")}; windows = {need}+ party raid buffs up");
+        var inside = new HashSet<(int, string)>();
+        foreach (var (from, to) in wins)
+        {
+            var mine = acts.Where(a => a.T >= from - 1000 && a.T <= to).ToList();
+            foreach (var a in mine) inside.Add(a);
+            Console.WriteLine($"  window {F(from)}-{F(to)} ({r.PhaseAt(from)[..2]}): " + string.Join(", ", mine.Select(a => $"{a.What} {(a.T - from) / 1000.0:+0.0;-0.0}")));
+        }
+        var outside = acts.Where(a => !inside.Contains(a)).ToList();
+        Console.WriteLine("  outside every window:");
+        foreach (var g in outside.GroupBy(a => a.What).OrderBy(g => Array.IndexOf(BurstActions, g.Key)))
+            Console.WriteLine($"    {g.Key,-22} x{g.Count(),2}: " + string.Join(", ", g.Select(a => $"{F(a.T)}{(Kunai(a.T) ? "" : " (no Kunai's Bane)")}")));
+        Console.WriteLine("  in a window / all: " + string.Join(", ", BurstActions.Select(n => $"{n} {acts.Count(a => a.What == n && inside.Contains(a))}/{acts.Count(a => a.What == n)}")));
+        // Potency (before any multiplier) that lands while the windows are open: what "in the burst" is worth, without the
+        // edge effect of a press a second before the first party buff.
+        bool InWin(int t) => wins.Any(x => t >= x.From && t <= x.To);
+        var dmg = sim.Damage.Where(d => d.T >= 0).ToList();
+        double all = dmg.Sum(d => d.Potency), inw = dmg.Where(d => InWin(d.T)).Sum(d => d.Potency), ink = dmg.Where(d => d.InKunai).Sum(d => d.Potency),
+            both = dmg.Where(d => d.InKunai && InWin(d.T)).Sum(d => d.Potency);
+        Console.WriteLine($"  POTENCY total {all:0} | in a party window {inw:0} | under Kunai's Bane {ink:0} | under both {both:0} | scored (with buffs) {dmg.Sum(d => d.Potency * d.Mult):0}");
+        string[] big = ["Hyosho Ranryu", "Goka Mekkyaku", "Fuma Shuriken", "Raiton", "Suiton", "Zesho Meppo", "Bhavacakra", "Tenri Jindo", "Dream Within a Dream", "Fleeting Raiju", "Phantom Kamaitachi", "Kunai's Bane", "Dokumori"];
+        Console.WriteLine("  POTENCY in a party window by action: " + string.Join(", ", big.Select(n => $"{n} {dmg.Where(d => d.Name == n && InWin(d.T)).Sum(d => d.Potency):0}/{dmg.Where(d => d.Name == n).Sum(d => d.Potency):0}")));
         return 0;
     }
 

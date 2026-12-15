@@ -2158,13 +2158,15 @@ E2E("mouseover target kind", RuleTargets.TryParseKind("mouseover", out var mouse
     var off = withOptions.Invoke(null, [planText, planPath, new Dictionary<string, string> { ["optSamba"] = "0", ["optImprovisation"] = "0" }])!;
     E2E("DMU_Mit_DNC compiles with optSamba = 0, optImprovisation = 0", Errors(off).Count == 0, string.Join(" | ", Errors(off)));
     var stPath = Path.Combine(examples, "DNC_ST.json");
-    var guide = withOptions.Invoke(null, [File.ReadAllText(stPath), stPath, new Dictionary<string, string> { ["optEspritHold"] = "80", ["optFeatherWindow"] = "0", ["optDmuOpener"] = "0" }])!;
-    E2E("DNC_ST compiles with the guide's pooling (optEspritHold 80, optFeatherWindow 0) and optDmuOpener 0", Errors(guide).Count == 0, string.Join(" | ", Errors(guide)));
+    var guide = withOptions.Invoke(null, [File.ReadAllText(stPath), stPath, new Dictionary<string, string> { ["optEspritHold"] = "80", ["optFeatherWindow"] = "0", ["optRotation"] = "2" }])!;
+    E2E("DNC_ST compiles with the guide's pooling (optEspritHold 80, optFeatherWindow 0) and optRotation 2", Errors(guide).Count == 0, string.Join(" | ", Errors(guide)));
     // The standard rotation (2026-11-05, user: "Add the DNC standard rotation as optional"): off by default; on, Saber
     // Dance at 80, three feathers always kept, Tillana at 30 or less when the burst starts at 50 or more, no Finishing Move
-    // hold on Flourish; the opener stays optDmuOpener's (the guide's opener in Dancing Mad cost 15-19% of contribution).
+    // hold on Flourish. 2026-12-14 (user: "Why ... are Standard Rotation and Dancing Mad opener not ... mutually exclusive?"):
+    // the two switches (optDmuOpener, optStandardRotation) are one choice, optRotation: 1 this file's tuning with the Dancing
+    // Mad opener, 2 the guide's opener and rotation everywhere. Both on had given the Dancing Mad opener with 80 Esprit pooling.
     {
-        var std = withOptions.Invoke(null, [File.ReadAllText(stPath), stPath, new Dictionary<string, string> { ["optStandardRotation"] = "1" }])!;
+        var std = withOptions.Invoke(null, [File.ReadAllText(stPath), stPath, new Dictionary<string, string> { ["optRotation"] = "2" }])!;
         var stSet = Prop<object>(Load(File.ReadAllText(stPath), stPath), "Set");
         var dd = ((IEnumerable)Prop<object>(stSet, "Defines")).Cast<object>()
             .ToDictionary(d => (string)d.GetType().GetField("Item1")!.GetValue(d)!, d => (string)d.GetType().GetField("Item2")!.GetValue(d)!);
@@ -2172,20 +2174,21 @@ E2E("mouseover target kind", RuleTargets.TryParseKind("mouseover", out var mouse
         string Wn(string n) => Prop<string>(stRules.First(r => Prop<string>(r, "Name") == n), "WhenSource");
         double Ev(string expr, int on, int esprit, double techLeft, int zone = 1363) => Eval(expr, new()
         {
-            ["optStandardRotation"] = $"{on}", ["optEspritHold"] = dd["optEspritHold"], ["optFeatherWindow"] = dd["optFeatherWindow"],
-            ["optTillanaEsprit"] = dd["optTillanaEsprit"], ["optDmuOpener"] = dd["optDmuOpener"], ["zone"] = $"{zone}",
+            ["stdRotation"] = $"{on}", ["optEspritHold"] = dd["optEspritHold"], ["optFeatherWindow"] = dd["optFeatherWindow"],
+            ["optTillanaEsprit"] = dd["optTillanaEsprit"], ["zone"] = $"{zone}",
             ["esprit"] = $"{esprit}", ["techLeft"] = $"{techLeft}",
         });
-        E2E("DNC_ST: the standard rotation is an option, off by default, and compiles on", dd["optStandardRotation"] == "0" && Errors(std).Count == 0,
+        E2E("DNC_ST: opener and rotation are one choice (optRotation 1 by default; 2 = the guide's, compiles); the old switches are gone",
+            dd["optRotation"] == "1" && dd["stdRotation"] == "optRotation == 2" && !dd.ContainsKey("optStandardRotation") && !dd.ContainsKey("optDmuOpener") && Errors(std).Count == 0,
             string.Join(" | ", Errors(std)));
-        E2E("DNC_ST: standard rotation: Saber Dance at 80, feathers always kept, no Flourish hold; the opener left to optDmuOpener",
+        E2E("DNC_ST: standard rotation: Saber Dance at 80, feathers always kept, no Flourish hold, and the guide's opener (no Dancing Mad opener with it)",
             Ev(dd["espritHold"], 1, 0, 0) == 80 && Ev(dd["espritHold"], 0, 0, 0) == 50
             // optFeatherWindow 0 by default since 2026-11-29 (user: "feathers are saved to be dumped during the Technical
             // Step 2 minute burst window"): the same as the standard rotation's.
             && Ev(dd["featherWindow"], 1, 0, 0) == 0 && Ev(dd["featherWindow"], 0, 0, 0) == 0 && dd["optFeatherWindow"] == "0" && dd["optFeatherKeep"] == "3"
             && Prop<bool>(stRules.First(r => Prop<string>(r, "Name") == "Fan Dance (feathers)"), "Weave")
-            && Ev(dd["dmuOpener"], 1, 0, 0) == 1 && dd["dmuOpener"] == "optDmuOpener && zone == 1363"
-            && dd["flStdBlock"].StartsWith("!optStandardRotation && ")
+            && Ev(dd["dmuOpener"], 1, 0, 0) == 0 && Ev(dd["dmuOpener"], 0, 0, 0) == 1 && Ev(dd["dmuOpener"], 0, 0, 0, 1000) == 0 && dd["dmuOpener"] == "!stdRotation && zone == 1363"
+            && dd["flStdBlock"].StartsWith("!stdRotation && ")
             && Wn("Saber Dance (Esprit)") == "esprit >= espritHold || esprit >= 50 && p2Check" && Wn("Fan Dance (feathers)").Contains("techIn < featherWindow || featherWindow == 0"));
         // 2026-12-14 (the phase-change audit on the five top kills): in Dancing Mad's two long absences Flourish goes 4 s
         // before the boss is back, else Standard Step from 6 s before; Phase 2's kill check takes Esprit from 50 and every

@@ -2,6 +2,15 @@
 
 Notable changes to RuleSim. It has no versions; entries are by date.
 
+## 2026-12-14
+
+### Added
+
+- **`scripts/nin_audit.py`:** an audit of live Ninja pulls from an ACT log: GCD slack by cause, mudra timing, positionals from the damage lines, Kunai's Bane lateness, abilities pressed inside a mudra.
+- **`scripts/nin_live_bench.sh`:** a Ninja rule file replayed over a folder of your own cut runs (real positions and facing), with positionals missed by the rules and by the logged play.
+- RuleHarness: checks for `NIN_ST.json`'s positional choice, True North timing, the pre-pull Rabbit Medium recovery and the longer mudra watch, and `NIN_Shukuchi.json`'s `optMudraGuard`.
+- `docs/results/nin_results.md`: the audit of the first live pulls and what changed.
+
 ## 2026-12-13
 
 ### Added

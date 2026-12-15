@@ -1284,6 +1284,35 @@ E2E("RPR examples embedded", new[] { "RPR_ST", "RPR_AoE", "DMU_Mit_RPR" }.All(n 
         string.Join(" | ", forked.Select(r => Prop<string>(r, "Name"))));
     E2E("NIN_ST: raidwide Shade Shift and Feint stand down in zone 1363",
         Prop<string>(R(st, "Shade Shift into a raidwide"), "WhenSource").Contains("!dmu") && Prop<string>(R(st, "Feint into a raidwide"), "WhenSource").Contains("!dmu"));
+    // 2026-12-14 (the user's first live pulls, scripts/nin_audit.py): the finisher follows where the player stands while
+    // Kazematoi leaves a choice; True North only when the finisher is the next weaponskill; a broken pre-pull mudra is cast
+    // out as Rabbit Medium while there is time to make the Suiton again; defensives never between a mudra and its Ninjutsu.
+    E2E("NIN_ST: the finisher follows the positional with 1 to 3 Kazematoi; True North waits for the finisher",
+        stDefs["aeolianNext"] == "kaze >= 1 && (kaze >= 4 || dying || if(posFree, aeolianBurst, rear))" && stDefs["posFree"].Contains("rear == flank") && stDefs["posFree"].Contains("buff(TrueNorth)")
+        && Prop<string>(R(st, "True North"), "WhenSource") == "optTrueNorth && hasTarget && finisherNext && wrongSide && !buff(TrueNorth)"
+        && stDefs["finisherNext"].Contains("combo(GustSlash)") && stDefs["finisherNext"].Contains("raiju == 0") && stDefs["finisherNext"].Contains("!kassStart") && stDefs["finisherNext"].Contains("!kunaiThisWeave")
+        && Prop<string>(R(st, "Raiton: Ten"), "WhenSource").EndsWith("raitonStart") && Prop<string>(R(st, "Suiton: Ten"), "WhenSource").EndsWith("suitonStart")
+        && Prop<string>(R(st, "Hyosho Ranryu: Ten"), "WhenSource").EndsWith("kassStart") && Prop<string>(R(st, "Phantom Kamaitachi"), "WhenSource") == "hasTarget && pkNow",
+        stDefs["aeolianNext"]);
+    {
+        var rab = R(st, "Pre-pull: Rabbit Medium out of the way (the mudras were broken)");
+        E2E("NIN_ST: a broken pre-pull mudra goes out as Rabbit Medium (the game's hook says so) with 3.2 s left, before the hold",
+            Prop<uint>(rab, "ActionId") == 2260 && Prop<bool>(rab, "Hook") && !Prop<bool>(rab, "CheckReady")
+            && Prop<string>(rab, "WhenSource") == "prepull && buff(Mudra) && hook(Ninjutsu) == id(Rabbit) && countdown > 3.2"
+            && At(st, "Pre-pull: Rabbit Medium out of the way (the mudras were broken)") == At(st, "Pre-pull: hold") - 1, Prop<string>(rab, "WhenSource"));
+        var defensives = new[] { "Shade Shift into a raidwide", "Feint into a raidwide", "Second Wind", "Bloodbath" };
+        E2E("NIN_ST: defensive abilities stand aside during a mudra", defensives.All(n => Prop<string>(R(st, n), "WhenSource").EndsWith("!mudraBusy"))
+            && stDefs["mudraBusy"] == "buff(Mudra) || mudraPressed");
+        // A mudra pressed within 0.9 s with no Ninjutsu since, and no Mudra status this instant (lag, or a blink as its value
+        // changes): Wait, ahead of every ability. All six mudra ids are watched (the M3S pull: Feint 0.4 s after Chi).
+        var blink = R(st, "Mudra pressed, status not showing");
+        E2E("NIN_ST: a mudra pressed in the last 0.9 s holds everything while its status isn't showing",
+            Prop<uint>(blink, "ActionId") == 1000004 && Prop<string>(blink, "WhenSource") == "optLagGuard && !buff(Mudra) && mudraPressed"
+            && At(st, "Mudra pressed, status not showing") == firstWait + 1 && At(st, "Mudra pressed, status not showing") < firstAbility
+            && new[] { "Ten", "Chi", "Jin", "TenCombo", "ChiCombo", "JinCombo" }.All(n => stDefs["mudraPressed"].Contains($"justUsed({n}, 0.9)"))
+            && stDefs["mudraPressed"].StartsWith("!jutsuCast1") && stDefs["jutsuCast1"].Contains("justUsed(Raiton, 1)") && stDefs["jutsuCast1"].Contains("justUsed(Rabbit, 1)"),
+            stDefs["mudraPressed"]);
+    }
     // Dancing Mad's timed gaps (RuleSim scripts/dmu_target_gaps.py: 193 pulls).
     E2E("NIN_ST: leave and return times by the boss's casts",
         stDefs["leaveShortIn"].Contains("castsSeen(GravenImage) == 3") && stDefs["leaveShortIn"].Contains("13.3 - sinceCast(GravenImage)") && stDefs["leaveShortIn"].Contains("15.9 - sinceCast(MysteryMagic)")
@@ -1306,11 +1335,19 @@ E2E("RPR examples embedded", new[] { "RPR_ST", "RPR_AoE", "DMU_Mit_RPR" }.All(n 
         var shSet = Prop<object>(sh, "Set");
         var shRules = RuleList(shSet);
         string TargetOf(object r) => Prop<string?>(r, "TargetSource") ?? "";
+        // 2026-12-14: a first rule, off by default (optMudraGuard), shuts the button during a mudra or Ten Chi Jin (the user's
+        // M3S pulls: a Shukuchi between Chi and the Ninjutsu made a Rabbit Medium).
+        var shGuard = shRules[0];
+        var shDefs = ((IEnumerable)Prop<object>(shSet, "Defines")).Cast<object>().ToDictionary(d => (string)d.GetType().GetField("Item1")!.GetValue(d)!, d => (string)d.GetType().GetField("Item2")!.GetValue(d)!);
+        shRules = shRules.Skip(1).ToList();
         E2E("NIN_Shukuchi: replaces Shukuchi only, not a layer; onto the target out of melee within 20 y, 20 y back in melee, never during a mudra",
             ((HashSet<uint>)Prop<object>(shSet, "Replaces")).SetEquals([2262u]) && !Prop<bool>(shSet, "Layer") && shRules.Count == 2 && shRules.All(r => Prop<uint>(r, "ActionId") == 2262 && Prop<string>(r, "WhenSource").Contains("!busy"))
             && TargetOf(shRules[0]) == "enemy" && Prop<string>(shRules[0], "WhenSource").Contains("!inMelee && distance <= 20")
             && TargetOf(shRules[1]) == "away(20)" && Prop<string>(shRules[1], "WhenSource").Contains("hasTarget && inMelee"),
             string.Join(" | ", shRules.Select(TargetOf)));
+        E2E("NIN_Shukuchi: optMudraGuard (default 0) is a Wait while a mudra or Ten Chi Jin is in progress",
+            Prop<uint>(shGuard, "ActionId") == 1000004 && Prop<string>(shGuard, "WhenSource") == "optMudraGuard && busy" && shDefs["optMudraGuard"] == "0"
+            && shDefs["busy"].Contains("buff(Mudra)") && shDefs["busy"].Contains("buff(TenChiJin)"), Prop<string>(shGuard, "WhenSource"));
         string Mini(string target) => "{ \"name\": \"t\", \"job\": \"NIN\", \"replaces\": [\"Shukuchi\"], \"rules\": [ { \"name\": \"r\", \"action\": \"Shukuchi\", \"target\": \"" + target + "\", \"when\": \"1\" } ] }";
         List<string> Errs(string target) => Errors(Load(Mini(target), Path.Combine(examples, "mini.json")));
         var okSpec = ((Array)Prop<object>(RuleList(Prop<object>(Load(Mini("away(12.5)"), Path.Combine(examples, "mini.json")), "Set"))[0], "Target")).GetValue(0)!;
@@ -1339,7 +1376,8 @@ E2E("RPR examples embedded", new[] { "RPR_ST", "RPR_AoE", "DMU_Mit_RPR" }.All(n 
         && ((IEnumerable)Prop<object>(slot, "Choices")).Cast<object>().Count() == 3 && Prop<string>(Opt(plan, "optShadeShift"), "Value") == "1");
     var planDefs = ((IEnumerable)Prop<object>(planSet, "Defines")).Cast<object>().ToDictionary(d => (string)d.GetType().GetField("Item1")!.GetValue(d)!, d => (string)d.GetType().GetField("Item2")!.GetValue(d)!);
     E2E("DMU_Mit_NIN: eight Shade Shift windows; busy covers mudras and Ten Chi Jin",
-        planDefs["shadeWhen"].Split("||").Length == 8 && planDefs["busy"].Contains("buff(Mudra)") && planDefs["busy"].Contains("buff(TenChiJin)") && planDefs["busy"].Contains("justUsed(Ten, 0.6)"),
+        planDefs["shadeWhen"].Split("||").Length == 8 && planDefs["busy"].Contains("buff(Mudra)") && planDefs["busy"].Contains("buff(TenChiJin)")
+        && new[] { "Ten", "Chi", "Jin", "TenCombo", "ChiCombo", "JinCombo" }.All(n => planDefs["busy"].Contains($"justUsed({n}, 0.9)")),
         planDefs["shadeWhen"]);
 }
 

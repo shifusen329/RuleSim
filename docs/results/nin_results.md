@@ -171,3 +171,45 @@ runs the opener without a countdown, True North before an off-side finisher, and
   after its first mudra, so a later mudra isn't taken to refresh it.
 - The Ninja's pulls run in parallel; the Samurai replay's static hitbox caches are read once under a lock (they raced).
 - The level is 100 throughout. Synced content replays, but its numbers mean nothing.
+
+## The first live pulls (2026-12-14)
+
+The user's first day on `NIN_ST.json`: four Dancing Mad pulls (20 minutes, the longest to 11:50 in Phase 3), nine M3S
+pulls and nine alliance raid pulls, 117 minutes in all. `scripts/act_runs.py --job NIN --out` cuts the runs,
+`scripts/nin_audit.py` reads the live presses, `scripts/nin_live_bench.sh` replays the rule file over the same pulls.
+
+What the logs show:
+
+- **The key is pressed well.** Weaponskill to weaponskill is 2.10 / 2.14 s (the log's time steps), mean 2.13, the same as
+  the five top Ninjas (2.12 to 2.13), with one or two abilities woven in or none. Time over the lock is 1.5 to 2% of a
+  Dancing Mad pull, most of it two step-outs for the Gravitas puddles at 1:25 and 1:44. Mudra steps are 0.49 s; no mudra
+  sequence of the rule file's own made a Rabbit Medium.
+- **Three Rabbit Mediums, each from an ability between a mudra and its Ninjutsu:** a potion between the countdown's mudras
+  and the Suiton (Dancing Mad, the pull then opened 3 s late), a Shukuchi 1.7 s after Chi (M3S, the Ninjutsu was being
+  held for an absent boss), and a Feint 0.4 s after Chi (M3S; a hand press or the Mudra status blinking as its value
+  changed, the log can't tell).
+- **Positionals:** 141 of about 640 finishers missed. Aeolian Edge from the flank and Armor Crush from behind are a third
+  of them: the file chose the finisher by Kazematoi and the burst, not by where the player stood.
+- **True North before the opener's burst** (after Gust Slash, with Ninjutsu and Raiju next): it ran out unused and took
+  the weave Dream Within a Dream needed.
+- **Kunai's Bane comes 61.2 s apart** in the long pull (60.0 to 60.3 for the top five, 60.4 for the same file in the
+  replay): 0.1 to 0.8 s is the wait for the next weave slot, the rest is being out of melee range when it comes up (2.1 s
+  at 4:09 and 3.9 s at 6:12 in Phase 2, the same spots in two pulls). It cost the 12th use and left the windows before
+  the gaps at 3:18 and 6:22 half used.
+- Against the replay of the same file on the same pulls the logged play is 3.4% behind (4.0% in Dancing Mad): deaths,
+  those late Kunai's Banes, and the idealised weaves of the replay.
+
+What changed in `NIN_ST.json`, each measured on those 117 minutes and on the five top kills:
+
+| Change | Live pulls | Top five |
+|---|---|---|
+| The finisher follows where you stand with 1 to 3 Kazematoi; True North for any finisher that would still miss, only when the finisher is the next weaponskill | positionals missed 139 to 82, +0.1% | unchanged (positionals are assumed there) |
+| A mudra pressed in the last 0.9 s holds every ability while its status isn't showing (all six mudra ids; the plan and the Shukuchi file too) | unchanged | unchanged, no Rabbit Medium in the stress run |
+| A pre-pull mudra broken by another action is cast out as Rabbit Medium with 3.2 s or more left, and the Suiton made again | not replayable | |
+
+Tried and dropped: Dream Within a Dream ahead of Ten Chi Jin (-0.7% on the top five), Bunshin held for Kunai's Bane in
+the opener (-0.7% on the live pulls: short pulls lose shadow hits), Dokumori 3 to 4 s ahead of Kunai's Bane (-0.1%), no
+Ninjutsu started in the second before Kunai's Bane (+0.1% and -0.1%), and an opener with Kunai's Bane after the first
+weaponskill (+0.05% and -0.2%).
+
+`NIN_Shukuchi.json` gained `optMudraGuard` (off by default): the button does nothing during a mudra or Ten Chi Jin.

@@ -114,6 +114,16 @@ Shareable analysis and run scripts (the user, 2026-11-03: every shareable script
   for the Simple Mode fixture) and prints the rules against each player's own play; `--ab=define=value` for an A/B,
   `--by-action` for the gap by action. `stress` runs the file pressed four ways (held key and mashing, with status lag)
   and counts the Rabbit Mediums.
+- `nin_audit.py <ACT log> [...] [--me id] [--zone 553] [--min 60] [--slack 0.12] [--gap 4.5] [--list --from s --to s]`: an audit
+  of your own Ninja pulls from the log alone, any zone: the GCD clock (time over each weaponskill's, mudra's and
+  Ninjutsu's lock, by what came before, what was woven and what came next; gaps over `--gap` are downtime), mudra step
+  times, positionals from the damage line's bonus byte with where you stood and whether True North was up, each Kunai's
+  Bane against its 60 s with what was pressed around a late one, abilities pressed between a mudra and its Ninjutsu, deaths
+  and Rabbit Mediums (2026-12-14: the user's first live pulls on `NIN_ST.json`).
+- `nin_live_bench.sh <folder of cut runs> [RuleSim args]`: replays your own Ninja runs (`act_runs.py --job NIN --out`, real
+  ACT logs, any zone) through a Ninja rule file: per run and in total the rules against your logged play and the
+  positionals each missed. Real logs hold positions and facing, so this is where positional and True North rules are
+  measured (`nin_top5.sh`'s rebuilt logs assume every positional hit).
 - `nin_gauge_check.py <ACT log> <player id> <gauge dump> [...] [--show 20]`: checks the Ninja model (`NinSim.cs`) against
   the game's own gauge. The dumps come from `RuleSim.dll timeline <log> <pull> nin --me=<id> --gauge-dump=FILE` (the logged
   play run through the model); the log's type-31 lines hold the real Ninki and Kazematoi. Compares the change each action

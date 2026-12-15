@@ -1321,6 +1321,12 @@ E2E("RPR examples embedded", new[] { "RPR_ST", "RPR_AoE", "DMU_Mit_RPR" }.All(n 
         && stDefs["gravReserve"].Contains("castsSeen(LightOfJudgment) == 1 && castsSeen(GravenImage) < 2 && sinceCast(LightOfJudgment) > 12") && stDefs["gravReserve"].Contains("gi2 && sinceCast(GravenImage) < 8.2")
         && stDefs["gravPkHold"] == "optGravitas && gi2 && sinceCast(GravenImage) < 30.5" && stDefs["pkKeep"].StartsWith("gravPkHold || ")
         && stDefs["raitonStart"].Contains("!(gravReserve && mudras < 2)") && stDefs["pkNow"].Contains("!inMelee || !pkKeep"), stDefs["gravReserve"]);
+    // 2026-12-14 (user: "Why am I wasting a GCD on Throwing Knife in the ... opener?"): Kefka walks in from 10 y north and is
+    // 0.2-9 y out of melee range when the first GCD comes up; the press now waits for him (up to 2.5 s), ahead of the dagger.
+    E2E("NIN_ST: the opener waits for melee range (2.5 s at most) instead of throwing a dagger",
+        At(st, "Opening: wait for melee range (no Throwing Dagger)") == At(st, "Throwing Dagger (out of melee)") - 1 && stDefs["openWait"] == "2.5"
+        && Prop<uint>(R(st, "Opening: wait for melee range (no Throwing Dagger)"), "ActionId") == 1000004 && !Prop<bool>(R(st, "Opening: wait for melee range (no Throwing Dagger)"), "Weave")
+        && Prop<string>(R(st, "Opening: wait for melee range (no Throwing Dagger)"), "WhenSource") == "hasTarget && !inMelee && opening && combatTime < openWait");
     E2E("NIN_ST: opening out of melee: a dagger, no Raiton on the way in, Dokumori after the dagger (in its range), Kunai's Bane after Spinning Edge",
         stDefs["rangeOpen"] == "1" && stDefs["daggerOpen"] == "rangeOpen && justUsed(ThrowingDaggers, 4.8)"
         && stDefs["dokuOpen"].StartsWith("if(optOpener == 4, combo(SpinningEdge) || combo(GustSlash) || daggerOpen && inRange(Dokumori),")

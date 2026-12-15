@@ -432,7 +432,7 @@ internal static class NinCommands
                             busy = Sec(x => !(isFeint ? x.Cd : x.ShadeCd) && !(isFeint && x.FeintUp) && !x.Away && x.Busy),
                             free = Sec(x => !(isFeint ? x.Cd : x.ShadeCd) && !(isFeint && x.FeintUp) && !x.Away && !x.Busy);
                         var nothing = !mine.Any(a => a.T >= iv.From && a.T <= iv.To + 500);
-                        var why = cd >= len - 0.15 ? "on cooldown" : other >= len - cd - 0.15 ? "another Feint on the target" : away >= len - 0.15 ? "dead or no target"
+                        var why = cd >= len - 0.15 ? "on cooldown" : other >= len - cd - 0.35 ? "another Feint on the target" : away >= len - 0.15 ? "dead or no target"
                             : nothing ? "dead or no target (nothing at all was pressed in it)" : free < 0.65 && busy > 0 ? "MUDRA / TEN CHI JIN in the way" : "FREE but not pressed";
                         t[why == "on cooldown" ? 2 : why.StartsWith("another") ? 3 : why.StartsWith("MUDRA") ? 4 : why.StartsWith("dead") ? 5 : 6]++;
                         var during = string.Join(", ", mine.Where(a => a.T >= iv.From - 2500 && a.T <= iv.To + 1500).Select(a => $"{a.Name}{(a.T - iv.From) / 1000.0:+0.0;-0.0}"));

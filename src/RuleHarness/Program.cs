@@ -1329,7 +1329,7 @@ E2E("RPR examples embedded", new[] { "RPR_ST", "RPR_AoE", "DMU_Mit_RPR" }.All(n 
         && Prop<string>(R(st, "Opening: wait for melee range (no Throwing Dagger)"), "WhenSource") == "hasTarget && !inMelee && opening && combatTime < openWait");
     E2E("NIN_ST: opening out of melee: a dagger, no Raiton on the way in, Dokumori after the dagger (in its range), Kunai's Bane after Spinning Edge",
         stDefs["rangeOpen"] == "1" && stDefs["daggerOpen"] == "rangeOpen && justUsed(ThrowingDaggers, 4.8)"
-        && stDefs["dokuOpen"].StartsWith("if(optOpener == 4, combo(SpinningEdge) || combo(GustSlash) || daggerOpen && inRange(Dokumori),")
+        && stDefs["dokuOpen"].Contains("if(optOpener == 4, combo(SpinningEdge) || combo(GustSlash) || daggerOpen && inRange(Dokumori),")
         && stDefs["kunaiOpen"].Contains("if(optOpener == 4, combo(GustSlash) || daggerOpen && combo(SpinningEdge),")
         && stDefs["raitonStart"].Contains("optUptimeRaiton && !inMelee && !(opening && rangeOpen)"), stDefs["dokuOpen"]);
     // 2026-12-14 (user: "calculate the Dokumori drift with party raid buffs"; scripts/nin_doku_drift.py): Dokumori followed
@@ -1363,6 +1363,16 @@ E2E("RPR examples embedded", new[] { "RPR_ST", "RPR_AoE", "DMU_Mit_RPR" }.All(n 
     // later and staying a minute off the party's buffs (RuleSim `bursts`: Ten Chi Jin in a party window 41 of 47 -> 45 of 47).
     E2E("NIN_ST: Ten Chi Jin only in the Dokumori window (tcjEven)",
         stDefs["tcjSync"] == "1" && stDefs["tcjEven"] == "!tcjSync || dokuUp || dokuCd > 62 || dokuHold || dying || kunaiHold");
+    // 2026-12-15 (user: "model a 5th opener on the pattern of the most common among the top 5 parses then measure it against the
+    // other 4"): ranks 2-4 press Dokumori in the first weave and Kunai's Bane after the first weaponskill. Default stays 4.
+    {
+        var opener = Opt(Load(File.ReadAllText(Path.Combine(examples, "NIN_ST.json")), Path.Combine(examples, "NIN_ST.json")), "optOpener");
+        E2E("NIN_ST: five openers (the fifth: Dokumori in the first weave, Kunai's Bane after Spinning Edge); the default is still the buff rush",
+            ((IEnumerable)Prop<object>(opener, "Choices")).Cast<object>().Count() == 5 && Prop<string>(opener, "Value") == "4"
+            && stDefs["dokuOpen"].StartsWith("if(optOpener == 5, inRange(Dokumori), if(optOpener == 4,")
+            && stDefs["kunaiOpen"].StartsWith("if(optOpener == 5, combo(SpinningEdge) || combo(GustSlash), if(optOpener == 1,")
+            && stDefs["pkNow"].Contains("opening && optOpener < 4"), stDefs["kunaiOpen"]);
+    }
     // Dancing Mad's timed gaps (RuleSim scripts/dmu_target_gaps.py: 193 pulls).
     E2E("NIN_ST: leave and return times by the boss's casts",
         stDefs["leaveShortIn"].Contains("castsSeen(GravenImage) == 3") && stDefs["leaveShortIn"].Contains("13.3 - sinceCast(GravenImage)") && stDefs["leaveShortIn"].Contains("15.9 - sinceCast(MysteryMagic)")

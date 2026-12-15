@@ -312,3 +312,24 @@ next Kunai's Bane a minute later and stayed a minute off the party's buffs (no T
 windows of one kill). It now waits for the Kunai's Bane that has Dokumori (`tcjEven`): Ten Chi Jin in a party window 44 of
 48 -> 46 of 48 as M1 and 41 of 47 -> 45 of 47 as M2 on the five kills.
 
+## A fifth opener, after ranks 2 to 4 (2026-12-15)
+
+Of the five top kills, rank 5 plays Wrath's Buff Rush as written and rank 1 a close variant (Dokumori before Spinning
+Edge). Ranks 2 to 4 play none of the four: Dokumori in the first weave, Kunai's Bane after the first weaponskill (2.5-3.2
+s), Hyosho Ranryu and Ten Chi Jin back to back. `optOpener` 5 models that (Spinning Edge 1.2, Dokumori 1.8, Kunai's Bane
+2.4, Hyosho Ranryu 4.3, Ten Chi Jin, Meisui 8.4, Raiton, Tenri Jindo, Raiju, Dream Within a Dream 12.4, Bunshin 13.0).
+
+Potency with every buff counted (`bursts`), a kill or pull:
+
+| Opener | Five top kills | against 4 | The user's 12 pulls | against 4 | Kunai's Bane |
+|---|---|---|---|---|---|
+| 1, 4th GCD Kunai's Bane | 378,569 | -1.2% | 101,861 | -0.5% | 8 s |
+| 2, 3rd GCD Dokumori | 380,959 | -0.6% | 101,885 | -0.5% | 8 s |
+| 3, 3rd GCD Kunai's Bane | 380,557 | -0.7% | 102,235 | -0.2% | 6 s |
+| 4, Buff rush | 383,137 | | 102,407 | | 4 s |
+| 5, early Kunai's Bane | 383,270 | +0.03% | 102,180 | -0.2% | 2 s |
+| 5 with rank 2's Gust Slash, Dream Within a Dream and Bunshin before Hyosho Ranryu | 382,919 | -0.06% | 102,024 | -0.4% | 2 s |
+
+Opener 5 puts the most potency under both Kunai's Bane and the party's buffs (82,728 a kill against 80,428; 28,153 a pull
+against 27,682) and slightly less inside the party's windows, so 4 and 5 are level. The default stays 4.
+

@@ -1363,6 +1363,31 @@ E2E("RPR examples embedded", new[] { "RPR_ST", "RPR_AoE", "DMU_Mit_RPR" }.All(n 
     // later and staying a minute off the party's buffs (RuleSim `bursts`: Ten Chi Jin in a party window 41 of 47 -> 45 of 47).
     E2E("NIN_ST: Ten Chi Jin only in the Dokumori window (tcjEven)",
         stDefs["tcjSync"] == "1" && stDefs["tcjEven"] == "!tcjSync || dokuUp || dokuCd > 62 || dokuHold || dying || kunaiHold");
+    // 2026-12-15 (user: "Add an option to sprint at 7 seconds left in the countdown and weave another after Wings ... at the end of
+    // P2 at around the same time as the OT in the tank rules"). The Wings weave sits in the 2-minute burst, so it must never take a
+    // weave Dokumori, Kassatsu, Kunai's Bane, Ten Chi Jin, Meisui, Tenri Jindo or Dream Within a Dream wants, never land inside a
+    // mudra, and in melee range come after the Ninki spenders (ahead of them it cost a Bhavacakra before the kill check).
+    {
+        var cd = R(st, "Sprint on the countdown (7 s)");
+        var far = R(st, "Sprint (Wings of Destruction, out of melee)");
+        var near = R(st, "Sprint (Wings of Destruction, end of Phase 2)");
+        E2E("NIN_ST: Sprint at 7 s on the countdown ahead of the first mudra, never between mudras (optSprint, on by default)",
+            stDefs["optSprint"] == "1" && Prop<uint>(cd, "ActionId") == 3 && Prop<bool>(cd, "CheckReady") && !Prop<bool>(cd, "Weave")
+            && Prop<string>(cd, "WhenSource") == "(optSprint == 1 || optSprint == 2) && !inCombat && countdown > 5 && countdown <= 7 && !buff(50) && !buff(Mudra)"
+            && At(st, "Sprint on the countdown (7 s)") == At(st, "Pre-pull: Ten") - 1
+            && At(st, "Hide (countdown, a mudra charge missing)") < At(st, "Sprint on the countdown (7 s)"), Prop<string>(cd, "WhenSource"));
+        E2E("NIN_ST: Sprint for the second Wings of Destruction: woven, outside mudras, clear of Dokumori, Kassatsu and Kunai's Bane",
+            Prop<uint>(far, "ActionId") == 3 && Prop<uint>(near, "ActionId") == 3 && Prop<bool>(far, "Weave") && Prop<bool>(near, "Weave")
+            && Prop<string>(far, "WhenSource") == "sprintWings && inCombat && !mudraBusy && !inMelee"
+            && Prop<string>(near, "WhenSource") == "sprintWings && inCombat && !mudraBusy"
+            && stDefs["sprintFrom"] == "6" && stDefs["sprintUntil"] == "4.5"
+            && stDefs["sprintWings"] == "(optSprint == 1 || optSprint == 3) && dmu && !buff(50) && (castsSeen(WingsOfDestruction) == 1 && sinceCast(WingsOfDestruction) >= sprintFrom || castsSeen(WingsOfDestruction) == 2 && sinceCast(WingsOfDestruction) < sprintUntil) && (kunaiUp || kunaiCd > if(dokuDue, dokuLead, 0) + 0.7 && (kassUp || cd(Kassatsu) > 0.7 || cd(Kassatsu) < 0.01))",
+            stDefs["sprintWings"]);
+        E2E("NIN_ST: the Wings Sprint ranks below the burst's weaves; in melee range below the Ninki spenders, out of it above them",
+            new[] { "Kunai's Bane", "Dokumori", "Kassatsu", "Ten Chi Jin", "Meisui", "Tenri Jindo", "Dream Within a Dream" }.All(n => At(st, n) < At(st, "Sprint (Wings of Destruction, out of melee)"))
+            && At(st, "Sprint (Wings of Destruction, out of melee)") < At(st, "Bhavacakra / Zesho Meppo (Kunai's Bane)")
+            && At(st, "Zesho Meppo (Higi running out)") == At(st, "Sprint (Wings of Destruction, end of Phase 2)") - 1);
+    }
     // 2026-12-15 (user: "model a 5th opener on the pattern of the most common among the top 5 parses then measure it against the
     // other 4"): ranks 2-4 press Dokumori in the first weave and Kunai's Bane after the first weaponskill. Default stays 4.
     {

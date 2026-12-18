@@ -65,6 +65,12 @@ internal sealed class WhmSim : IRuleRuntime
     private int? windowStart;
     private bool inWindow;
     private Actor? pendingTarget;
+    // The rule's target for a ground action (Asylum, the Bell): 0 where you stand, 1 on the hostile target (`enemy`), 2
+    // halfway to it (`midway`).
+    private int pendingGround;
+    private System.Numerics.Vector2 GroundPos(Actor me) => pendingGround != 0 && Target is { IsPlayer: false } e
+        ? pendingGround == 1 ? W.Pos(e, T) : (W.Pos(me, T) + W.Pos(e, T)) / 2
+        : W.Pos(me, T);
     private (uint, string) lastChoice;
     private int hitIndex;
     // Liturgy of the Bell: where it stands, when it ends, the last proc
@@ -240,9 +246,11 @@ internal sealed class WhmSim : IRuleRuntime
                 RuleTarget.Self => Ok(W.Me) ? W.Me : null,
                 RuleTarget.Raise => W.Party.FirstOrDefault(p => W.Dead(p, T)),
                 RuleTarget.CastTarget => CastTargetAt(spec.Cast ?? "", p => Ok(p)),
+                // a ground action on your hostile hard target, or halfway to it: the press works out the point
+                RuleTarget.Enemy or RuleTarget.Midway => Target is { IsPlayer: false } && Ok(W.Me) ? W.Me : null,
                 _ => null,
             };
-            if (c is not null) { pendingTarget = c; return action; }
+            if (c is not null) { pendingTarget = c; pendingGround = spec.Kind == RuleTarget.Enemy ? 1 : spec.Kind == RuleTarget.Midway ? 2 : 0; return action; }
         }
         return 0;
     }
@@ -447,7 +455,7 @@ internal sealed class WhmSim : IRuleRuntime
         if (W.Dead(W.Me, T)) return;
         if (SamSim.Incapacitated(W, T) is not null) return;
         UpdateRaidWindow();
-        pendingTarget = null;
+        pendingTarget = null; pendingGround = 0;
         uint a = 0;
         var rule = "-";
         foreach (var f in files)
@@ -634,13 +642,14 @@ internal sealed class WhmSim : IRuleRuntime
                 break;
             case WA.Plenary: ReachLog.Add((T, d.Name, Near(30).Count(), LivingParty(false).Count(), rule)); foreach (var p in Near(30)) Give(p, WS.Confession, 10000); break;
             case WA.Bell:
-                ReachLog.Add((T, d.Name, Near(20).Count(), LivingParty(false).Count(), rule));
-                bellPos = W.Pos(me, T); bellUntil = T + 20000; bellLastProc = int.MinValue; BellLog.Add((T, int.MaxValue));
+                bellPos = GroundPos(me);
+                ReachLog.Add((T, d.Name, LivingParty(false).Count(p => System.Numerics.Vector2.Distance(W.Pos(p, T), bellPos) <= 20), LivingParty(false).Count(), rule));
+                bellUntil = T + 20000; bellLastProc = int.MinValue; BellLog.Add((T, int.MaxValue));
                 Give(me, WS.Bell, 20000, 5);
                 break;
             case WA.Asylum:
-                asylumPos = W.Pos(me, T); asylumUntil = T + 24000; asylumNext = T + 3000;
-                foreach (var p in LivingParty(false).Where(p => AllyDist(p) <= 10)) Heals.Add((T, p, 100, "Asylum"));
+                asylumPos = GroundPos(me); asylumUntil = T + 24000; asylumNext = T + 3000;
+                foreach (var p in LivingParty(false).Where(p => System.Numerics.Vector2.Distance(W.Pos(p, T), asylumPos) <= 10)) Heals.Add((T, p, 100, "Asylum"));
                 break;
             case WA.Raise: note = target?.Name ?? ""; break;
         }

@@ -2641,6 +2641,27 @@ E2E("AST examples embedded", new[] { "AST_ST_DPS", "AST_AoE_DPS", "AST_ST_Heal",
             && pl["hyperdrive"].StartsWith("castsSeen(LightOfJudgment) == 1 &&"));
     }
     E2E("DMU_Mit_WHM: the Hyperdrive #1 option is gone (always on)", !AstDefines("DMU_Mit_WHM.json").ContainsKey("optHyperdrive1Benison"));
+    // 2026-12-18 (user: "Do the same for assylum and liturgy of the bell for WHM"): Asylum and the Bell where you stand (0, the
+    // default: what the files did), on your target (1, `enemy`) or midway to it (2, `midway`); each variant is the base rule's
+    // condition behind its option value, sits right before the base rule, and falls back to you with no enemy targeted.
+    foreach (var (whmFile, opt, baseRule, onTarget, midway) in new[]
+             {
+                 ("WHM_AoE_Heal.json", "optAsylumAt", "Asylum (where you stand)", "Asylum (on your target)", "Asylum (midway to your target)"),
+                 ("WHM_AoE_Heal.json", "optBellAt", "Liturgy of the Bell (where you stand)", "Liturgy of the Bell (on your target)", "Liturgy of the Bell (midway to your target)"),
+                 ("WHM_ST_DPS.json", "optAsylumAt", "Asylum (on cooldown)", "Asylum (on cooldown, on your target)", "Asylum (on cooldown, midway to your target)"),
+                 ("DMU_Mit_WHM.json", "optAsylumAt", "Asylum (plan, option)", "Asylum (plan, on your target)", "Asylum (plan, midway to your target)"),
+                 ("DMU_Mit_WHM.json", "optBellAt", "Liturgy of the Bell (plan)", "Liturgy of the Bell (plan, on your target)", "Liturgy of the Bell (plan, midway to your target)"),
+             })
+    {
+        var rs = AstRules(whmFile);
+        int Ix(string n) => rs.FindIndex(r => Prop<string>(r, "Name") == n);
+        E2E($"{whmFile}: {baseRule} where you stand, on your target or midway ({opt}, 0 by default)",
+            AstDefines(whmFile)[opt] == "0" && Target(rs, baseRule) == "self" && Target(rs, onTarget) == "enemy, self" && Target(rs, midway) == "midway, self"
+            && When(rs, onTarget) == $"{opt} == 1 && {When(rs, baseRule)}" && When(rs, midway) == $"{opt} == 2 && {When(rs, baseRule)}"
+            && Ix(onTarget) == Ix(baseRule) - 2 && Ix(midway) == Ix(baseRule) - 1
+            && Prop<uint>(AR(rs, onTarget), "ActionId") == Prop<uint>(AR(rs, baseRule), "ActionId") && Prop<bool>(AR(rs, onTarget), "Weave") == Prop<bool>(AR(rs, baseRule), "Weave")
+            && Prop<bool>(AR(rs, midway), "Weave") == Prop<bool>(AR(rs, baseRule), "Weave"), When(rs, midway));
+    }
     E2E("DMU_Mit_AST: The Bole also on Hyperdrive #1", Prop<string>(AR(AstRules("DMU_Mit_AST.json"), "The Bole (Hyperdrive, Wings, Thunder III, Maddening Orchestra)"), "WhenSource").Contains("(hyperdrive || wingsVeil"));
     E2E("DMU_Mit_WHM / DMU_Mit_AST: Ultimate Embrace's tank mitigation not before 0.6 s into the cast",
         new[] { "DMU_Mit_WHM.json", "DMU_Mit_AST.json" }.All(f => AstDefines(f)["ueBusters"] == "enemyCast(UltimateEmbrace) && enemyCastIn(UltimateEmbrace) > 0.2 && sinceCast(UltimateEmbrace) >= 0.6"));

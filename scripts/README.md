@@ -158,3 +158,4 @@ Shareable analysis and run scripts (the user, 2026-11-03: every shareable script
 - `check_rules_docs.py <WrathCombo repo root>`: checks docs/CustomRules.md against the code and bundled rule files: options, files, rule values and
   functions, target kinds. Numbers in the prose still need reading by hand.
 - `ast_clip_audit.py <ACT log> [--me id] [--list]`: where an Astrologian's GCD went late (weaves after a hard cast or an instant, a single late ability, nothing between), by pull and by ability (2026-12-18). The replay's `run ... --job=ast` idle report names the ability whose lock ran past the GCD and how it was pressed.
+- `sge_ixo_pneuma.py <ACT log> [...] [--me id] [--gap 5] [--zone substr] [--list]`: Sage, how much of Ixochole's and Pneuma's healing is overheal when one follows the other within --gap seconds, against each alone, and how much of the second heal landed on HP the first had just restored (2026-12-18).

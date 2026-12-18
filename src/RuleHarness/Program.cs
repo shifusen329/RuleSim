@@ -264,6 +264,8 @@ Check("target list: dot(0) refused", !RuleTargets.TryParse("dot(0)", symbols, ou
 Check("target list: enemy, self", RuleTargets.TryParse("enemy, self", symbols, out var enemySelf, out _) && enemySelf is [{ Kind: RuleTarget.Enemy }, { Kind: RuleTarget.Self }]
                                   && RuleTargets.TryParseKind("hostile", out var hostileKind) && hostileKind == RuleTarget.Enemy
                                   && RuleTargets.Names.Contains("enemy"));
+Check("target list: midway, self (halfway to the hostile target, for a ground action)", RuleTargets.TryParse("midway, self", symbols, out var midSelf, out _) && midSelf is [{ Kind: RuleTarget.Midway }, { Kind: RuleTarget.Self }]
+                                  && RuleTargets.TryParseKind("halfway", out var halfKind) && halfKind == RuleTarget.Midway && RuleTargets.Names.Contains("midway"));
 errors.Clear();
 var chained = RuleSetCompiler.Compile(new RuleSetFile { Job = "SAM", Replaces = ["Hakaze"], Rules = [new RuleFile { Action = "Senei", Target = " tank !shield, self " }] }, "c", symbols, _ => functions, errors)!;
 Check("chained target compiles and keeps its source", chained is not null && chained.Rules[0].Target.Length == 2 && chained.Rules[0].TargetSource == "tank !shield, self", string.Join(" | ", errors));
@@ -2530,10 +2532,15 @@ E2E("AST examples embedded", new[] { "AST_ST_DPS", "AST_AoE_DPS", "AST_ST_Heal",
     var notHeld = burst.Where(n => !When(stRules, n).StartsWith("(canWeave || gcdHeld) && ") || Prop<bool>(AR(stRules, n), "Weave")).ToList();
     E2E("AST_ST_DPS: the burst also while the GCD is held (canWeave || gcdHeld, not weave-only)", notHeld.Count == 0, string.Join(", ", notHeld));
     // Earthly Star where the boss stands (their stars 0-3.5 y from it, healing 7.8-8.0 of 8), where you stand with the option off.
-    E2E("AST_ST_DPS: Earthly Star on the enemy (optStarOnTarget), where you stand otherwise",
-        Target(stRules, "Earthly Star (on cooldown)") == "enemy, self" && When(stRules, "Earthly Star (on cooldown)").Contains("&& optStarOnTarget &&")
+    // 2026-12-18 (user: "an option to place Earthly Star either at my location, the target's location, or the midway point"):
+    // optStarOnTarget is a three-way choice (0 you, 1 the target, 2 midway: the `midway` target kind), 1 still the default.
+    E2E("AST_ST_DPS: Earthly Star on the enemy (optStarOnTarget 1), midway to it (2), where you stand (0)",
+        Target(stRules, "Earthly Star (on cooldown)") == "enemy, self" && When(stRules, "Earthly Star (on cooldown)").Contains("&& optStarOnTarget == 1 &&")
+        && Target(stRules, "Earthly Star (on cooldown, midway to your target)") == "midway, self" && When(stRules, "Earthly Star (on cooldown, midway to your target)").Contains("&& optStarOnTarget == 2 && inCombat && hasTarget && distance <= 25 && !starKeep")
         && Target(stRules, "Earthly Star (on cooldown, where you stand)") == "self" && When(stRules, "Earthly Star (on cooldown, where you stand)").Contains("&& !optStarOnTarget &&")
-        && Target(stRules, "Earthly Star on the countdown") == "enemy, self" && Target(stRules, "Earthly Star on the countdown (where you stand)") == "self"
+        && Target(stRules, "Earthly Star on the countdown") == "enemy, self" && When(stRules, "Earthly Star on the countdown").Contains("optStarOnTarget == 1")
+        && Target(stRules, "Earthly Star on the countdown (midway to your target)") == "midway, self" && When(stRules, "Earthly Star on the countdown (midway to your target)").Contains("optStarOnTarget == 2")
+        && Target(stRules, "Earthly Star on the countdown (where you stand)") == "self"
         && AstDefines("AST_ST_DPS.json")["optStarOnTarget"] == "1");
     E2E("AST_AoE_DPS: the pack's Earthly Star on the enemy too",
         Target(aoeRules, "Earthly Star (a gathered pack, or on cooldown in boss fights)") == "enemy, self"

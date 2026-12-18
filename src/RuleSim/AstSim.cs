@@ -87,6 +87,7 @@ internal sealed class AstSim : IRuleRuntime
     private int? windowStart;
     private bool inWindow;
     private Actor? pendingTarget;
+    private bool pendingMidway;   // the rule's target was `midway`: a ground action goes halfway to the hostile target
     private (uint, string) lastChoice;
     private int hitIndex;
     // Earthly Star: where, when placed (int.MinValue: none), whether Giant Dominance has come
@@ -377,9 +378,11 @@ internal sealed class AstSim : IRuleRuntime
                 RuleTarget.Card => CardTarget() is { } ct && Ok(ct) ? ct : null,
                 // your hostile hard target (Earthly Star then goes where it stands)
                 RuleTarget.Enemy => Target is { IsPlayer: false } e && Ok(e) ? e : null,
+                // halfway between you and your hostile hard target (the retarget is you; the press works out the point)
+                RuleTarget.Midway => Target is { IsPlayer: false } && Ok(W.Me) ? W.Me : null,
                 _ => null,
             };
-            if (c is not null) { pendingTarget = c; return action; }
+            if (c is not null) { pendingTarget = c; pendingMidway = spec.Kind == RuleTarget.Midway; return action; }
         }
         return 0;
     }
@@ -608,7 +611,7 @@ internal sealed class AstSim : IRuleRuntime
         if (W.Dead(W.Me, T)) return;
         if (SamSim.Incapacitated(W, T) is not null) return;
         UpdateRaidWindow();
-        pendingTarget = null;
+        pendingTarget = null; pendingMidway = false;
         uint a = 0;
         var rule = "-";
         foreach (var f in files)
@@ -793,9 +796,11 @@ internal sealed class AstSim : IRuleRuntime
                 if (StarOut) Detonate(true, "(replaced)");
                 starPos = pendingTarget is { IsPlayer: false } ground ? W.Pos(ground, T) : W.Pos(me, T);
                 if (pendingTarget is null && Target is { } bt) starPos = W.Pos(bt, T);
+                var starMidway = pendingMidway && Target is { IsPlayer: false };
+                if (starMidway) starPos = (W.Pos(me, T) + W.Pos(Target!, T)) / 2;
                 starAt = T; starGiant = false;
                 Give(me, AS.EarthlyDominance, 10000);
-                note = $"{(pendingTarget is { IsPlayer: true } ? "at you" : "at the target")}, boss {Target?.Name ?? "-"} {(Target is { } tb ? Vector2.Distance(W.Pos(tb, T), starPos) : 0):0}y away";
+                note = $"{(starMidway ? "midway" : pendingTarget is { IsPlayer: true } ? "at you" : "at the target")}, boss {Target?.Name ?? "-"} {(Target is { } tb ? Vector2.Distance(W.Pos(tb, T), starPos) : 0):0}y away";
                 break;
             case AA.StellarDetonation: if (StarOut) Detonate(true, rule); break;
             case AA.EssentialDignity:

@@ -128,7 +128,8 @@ internal sealed class AstSim : IRuleRuntime
     public readonly List<(int Placed, int Ended, bool Manual, bool Giant, int Healed, int Alive, int Bosses, bool InDiv)> StarLog = new();
     /// <summary> The rules' heals that landed on a player with an Accretion (1604): (time, target, source, seconds since
     /// another Accretion came off; a removal inside its 2 s vulnerability wipes, so under 3.2 s is the danger). </summary>
-    public readonly List<(int T, Actor Target, string Src, double SinceOtherOff)> AccretionHeals = new();
+    public readonly List<(int T, Actor Target, string Src, double SinceOtherOff, string Rule)> AccretionHeals = new();
+    private string healRule = "(a tick, or something going off by itself)";
     public readonly List<(int T, int What, int Reached, int Alive, string Rule)> ReachLog = new();
     /// <summary> Every barrier the rules put up, as it is put up: (time, target, status, potency). </summary>
     public readonly List<(int T, Actor Target, uint Status, double Potency)> BarrierLog = new();
@@ -413,7 +414,7 @@ internal sealed class AstSim : IRuleRuntime
         if (W.OthersHave(tgt, AS.Accretion, t))
         {
             var e = W.LastLost(W.Party, AS.Accretion, t);
-            AccretionHeals.Add((t, tgt, src, e < 0 ? 999 : (t - e) / 1000.0));
+            AccretionHeals.Add((t, tgt, src, e < 0 ? 999 : (t - e) / 1000.0, healRule));
         }
     }
 
@@ -699,7 +700,7 @@ internal sealed class AstSim : IRuleRuntime
         if (T >= 0) MinMp = Math.Min(MinMp, Mp);
         var note = "";
         var inDiv = Has(AS.Divination);
-        void Heal(Actor? tgt, double pot, string src) { if (tgt is not null) AddHeal(T, tgt, pot * HealMult(d, tgt), src); }
+        void Heal(Actor? tgt, double pot, string src) { if (tgt is null) return; var was = healRule; healRule = rule; AddHeal(T, tgt, pot * HealMult(d, tgt), src); healRule = was; }
         IEnumerable<Actor> Near(double r) => LivingParty(false).Where(p => AllyDist(p) <= r);
         void Hit(Actor? tgt, double pot, string src)
         {

@@ -2532,6 +2532,18 @@ E2E("AST examples embedded", new[] { "AST_ST_DPS", "AST_AoE_DPS", "AST_ST_Heal",
     var notHeld = burst.Where(n => !When(stRules, n).StartsWith("(canWeave || gcdHeld) && ") || Prop<bool>(AR(stRules, n), "Weave")).ToList();
     E2E("AST_ST_DPS: the burst also while the GCD is held (canWeave || gcdHeld, not weave-only)", notHeld.Count == 0, string.Join(", ", notHeld));
     // Earthly Star where the boss stands (their stars 0-3.5 y from it, healing 7.8-8.0 of 8), where you stand with the option off.
+    // 2026-12-18 (user: "How much overhealing is lost due to Ixochole and Pneuma firing one after the other?", then "implement"):
+    // 48 pairs in the user's Dancing Mad Sage pulls, the second heal about half overheal. Each waits for the other's heal to show.
+    foreach (var sgeFile in new[] { "SGE_ST_DPS.json", "SGE_AoE_Heal.json" })
+    {
+        var rs = AstRules(sgeFile); var df = AstDefines(sgeFile);
+        var ixo = rs.Where(r => Prop<uint>(r, "ActionId") == 24299).ToList(); var pn = rs.Where(r => Prop<uint>(r, "ActionId") == 24318).ToList();
+        E2E($"{sgeFile}: Ixochole waits 3 s from the start of Pneuma's cast, Pneuma 1.6 s after Ixochole",
+            df["pneumaLanding"] == "cd(Pneuma) > 117" && df["ixoLanding"] == "cd(Ixochole) > 28.4"
+            && ixo.Count >= 1 && ixo.All(r => Prop<string>(r, "WhenSource").EndsWith("&& !pneumaLanding"))
+            && pn.Count >= 1 && pn.All(r => Prop<string>(r, "WhenSource").EndsWith("&& !ixoLanding")),
+            string.Join(" | ", ixo.Concat(pn).Select(r => Prop<string>(r, "Name"))));
+    }
     // 2026-12-18 (user: "address the clipping the the AST ruleset"; RuleSim scripts/ast_clip_audit.py over that day's five pulls:
     // 77 s of 751 late). Moving with nothing instant, the abilities due went out first with the GCD held (0.6 s apiece) and
     // Lightspeed last; and the plan pressed a third ability in the opener's instant GCD. Now Lightspeed / Swiftcast go ahead of
@@ -2548,7 +2560,10 @@ E2E("AST examples embedded", new[] { "AST_ST_DPS", "AST_AoE_DPS", "AST_ST_Heal",
             && df["lsMove"] == "lsSpendable && inCombat && hasTarget && moving && movingTime >= 1 && !instantCast && !dotNext && (canWeave || gcdHeld)"
             && df["swiftMove"] == "optSwiftcastToMove && inCombat && hasTarget && moving && !instantCast && !dotNext && !lsSpendable && !canRaise && !swiftKeep && gcdHeld"
             && df["dotNext"] == "hasTarget && inRange(Combust) && targetHp > 3 && dotDue"
-            && df["urgentHeal"] == "optTankDignity && tankDanger || inCombat && healHp < optSpotHealHp && !healNoHeal"
+            // An urgent heal only counts while one of the two rules can give it: under the Accretions the spot heal stands down
+            // (eqHold), and it must not keep Lightspeed and Swiftcast waiting (found in the 2026-12-18 Accretion audit).
+            && df["urgentCharges"] == "if(eqKeep, 2, 1)"
+            && df["urgentHeal"] == "optTankDignity && tankDanger && (charges(EssentialDignity) >= urgentCharges || charges(CelestialIntersection) >= urgentCharges) || inCombat && healHp < optSpotHealHp && !healNoHeal && (!eqHold || healIsTank) && charges(EssentialDignity) >= urgentCharges"
             && df["gcdHeld"].Contains("!instantCast && !dotToMove && !dotNext || !hasTarget") && Ix("Swiftcast to move") > Ix("Swiftcast to move (ahead of the GCD)"),
             df["lsMove"]);
     }

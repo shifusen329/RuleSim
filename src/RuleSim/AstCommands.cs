@@ -24,6 +24,8 @@ using WrathCombo.CustomRules;
 internal static class AstCommands
 {
     public const byte AstJob = 33;
+    /// <summary> The rules' heals on Accretion holders over the whole run, by action and rule: (count, inside 3.2 s of another coming off). </summary>
+    private static readonly Dictionary<string, (int N, int Danger)> AccByRule = new();
 
     public static bool Handles(string[] args) =>
         args.Length > 2 && args[0] is "run" or "timeline" or "calibrate" or "pulls" && (args[2] == "ast" || args.Contains("--job=ast"));
@@ -368,7 +370,8 @@ internal static class AstCommands
                 rows.Add(row);
                 foreach (var (k, v) in x.Sim.RuleFires) fires[k] = fires.GetValueOrDefault(k) + v;
                 foreach (var g in x.Sim.Idle.GroupBy(i2 => $"{i2.Reason} [{Short(i2.Rule)}]")) idle[g.Key] = idle.GetValueOrDefault(g.Key) + g.Sum(i2 => i2.Ms);
-                accList.AddRange(x.Sim.AccretionHeals.Where(h => h.SinceOtherOff < 3.2).Select(h => $"{row.Label} {SageSim.F(h.T)} {h.Src} -> {h.Target.Name} ({h.SinceOtherOff:0.0}s after another Accretion came off)"));
+                accList.AddRange(x.Sim.AccretionHeals.Where(h => h.SinceOtherOff < 3.2).Select(h => $"{row.Label} {SageSim.F(h.T)} {h.Src} -> {h.Target.Name} ({h.SinceOtherOff:0.0}s after another Accretion came off) [{h.Rule}]"));
+                foreach (var h in x.Sim.AccretionHeals) { var k = $"{h.Src} [{h.Rule}]"; var v = AccByRule.GetValueOrDefault(k); AccByRule[k] = (v.N + 1, v.Danger + (h.SinceOtherOff < 3.2 ? 1 : 0)); }
                 if (pulls.Count == 1 && Logs(logSpec).Count == 1 || A.Contains("--detail")) PrintPull(x, act, row, hpPerPot);
                 else PrintShort(x, row);
                 if (A.Contains("--tanks"))
@@ -606,6 +609,7 @@ internal static class AstCommands
         Console.WriteLine($"   healing: rules {rows.Sum(r => r.HealRules) / 1e6:0.00}M vs logged {rows.Sum(r => r.HealReal) / 1e6:0.00}M; lowest counterfactual HP {rows.Min(r => r.CfMin):0}% (logged {rows.Min(r => r.LogMin):0}%)");
         Console.WriteLine($"   Accretion: rules' heals on a holder {rows.Sum(r => r.AccHeals)}, inside 3.2 s of another coming off {rows.Sum(r => r.AccDanger)} (logged player {rows.Sum(r => r.RealAccDanger)})");
         foreach (var l in acc) Console.WriteLine($"      {l}");
+        foreach (var kv in AccByRule.OrderByDescending(kv => kv.Value.N)) Console.WriteLine($"      by rule: {kv.Value.N,3} heals on a holder, {kv.Value.Danger} inside 3.2 s: {kv.Key}");
         Console.WriteLine("   rules' GCD idle by reason (s): " + string.Join("; ", idle.OrderByDescending(kv => kv.Value).Take(28).Select(kv => $"{kv.Key} {kv.Value / 1000.0:0.0}")));
         Console.WriteLine("   rule fires: " + string.Join("; ", fires.OrderByDescending(k => k.Value).Select(k => $"{Short(k.Key)} {k.Value}")));
         if (rows.Sum(r => r.Unmodelled) > 0) Console.WriteLine($"   ! unmodelled actions returned {rows.Sum(r => r.Unmodelled)} times");

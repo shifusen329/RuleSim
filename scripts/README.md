@@ -157,3 +157,4 @@ Shareable analysis and run scripts (the user, 2026-11-03: every shareable script
   was not pressed".
 - `check_rules_docs.py <WrathCombo repo root>`: checks docs/CustomRules.md against the code and bundled rule files: options, files, rule values and
   functions, target kinds. Numbers in the prose still need reading by hand.
+- `ast_clip_audit.py <ACT log> [--me id] [--list]`: where an Astrologian's GCD went late (weaves after a hard cast or an instant, a single late ability, nothing between), by pull and by ability (2026-12-18). The replay's `run ... --job=ast` idle report names the ability whose lock ran past the GCD and how it was pressed.

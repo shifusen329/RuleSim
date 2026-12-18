@@ -76,6 +76,12 @@ internal sealed class AstSim : IRuleRuntime
 
     // timing
     public int GcdReadyAt = -100_000, LockUntil = -100_000, LastGcdAt = int.MinValue, Weaves;
+    // The ability whose animation lock is running (the idle report names it when the lock runs past the GCD), and how it was
+    // pressed: in a weave window, or with the GCD already due (the rule files' gcdHeld / beforeCast).
+    private string lockRule = "-";
+    // A lock that runs past the GCD only costs a GCD if one could have started: not while you are still moving with nothing
+    // instant (the cast is held either way).
+    private string LockIdle => Moving(T) && !Has(AS.Lightspeed) && !Has(AS.Swiftcast) ? "oGCD animation lock while still moving (no GCD lost)" : "oGCD animation lock past the GCD";
     public (AstDef Def, int Start, int End, Actor? Target, string Rule)? Cast;
     private readonly Dictionary<uint, SamCd> cds = new();
     private readonly Dictionary<uint, int> lastUse = new();
@@ -599,7 +605,7 @@ internal sealed class AstSim : IRuleRuntime
     private void AddIdle(string reason, string rule)
     {
         if (T < 0 || W.Dead(W.Me, T) || Target is null) return;
-        if (reason.StartsWith("oGCD animation lock")) ClipMs += 20;
+        if (reason == "oGCD animation lock past the GCD") ClipMs += 20;
         var phase = W.R.PhaseAt(T);
         if (Idle.Count > 0 && Idle[^1] is var last && last.Reason == reason && last.Rule == rule && last.T + last.Ms >= T - 20)
             Idle[^1] = last with { Ms = last.Ms + 20 };
@@ -644,7 +650,7 @@ internal sealed class AstSim : IRuleRuntime
         var target = pendingTarget ?? (d.PartyTarget ? W.Me : Target);
         if (d.Kind == AKind.Ogcd)
         {
-            if (gcdFree && T < LockUntil) AddIdle("oGCD animation lock past the GCD", rule);
+            if (gcdFree && T < LockUntil) AddIdle(LockIdle, lockRule);
             if (Cast is not null || T < LockUntil || !ActionReady(a)) return;
             if (d.PartyTarget && (target is null || !target.IsPlayer || W.Dead(target, T) || (target.Id != W.Me.Id && AllyDist(target) > d.Range))) return;
             if (d.Id == AA.Oracle && (target is null || target.IsPlayer || Dist(target) > d.Range)) return;
@@ -652,12 +658,13 @@ internal sealed class AstSim : IRuleRuntime
             RuleFires[rule] = RuleFires.GetValueOrDefault(rule) + 1;
             Land(d, d.PartyTarget ? target : d.Id is AA.EarthlyStar ? pendingTarget : Target, rule);
             LockUntil = T + 600;
+            lockRule = $"{rule}, pressed {(GcdReadyAt - T >= 600 ? "in a weave window" : GcdReadyAt - T > 0 ? $"{(GcdReadyAt - T) / 100 / 10.0:0.0} s before the GCD" : "with the GCD due")}";
             Weaves++;
             return;
         }
         // GCD
         if (!gcdFree) return;
-        if (T < LockUntil) { AddIdle("oGCD animation lock past the GCD", rule); return; }
+        if (T < LockUntil) { AddIdle(LockIdle, lockRule); return; }
         if (!ActionReady(a)) { AddIdle($"not ready: {d.Name}", rule); return; }
         var enemyAction = d.Potency > 0 && !d.SelfAoe;
         if (enemyAction && (target is null || target.IsPlayer || Dist(target) > d.Range)) { AddIdle($"out of range: {d.Name}", rule); return; }

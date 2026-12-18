@@ -606,7 +606,7 @@ internal static class AstCommands
         Console.WriteLine($"   healing: rules {rows.Sum(r => r.HealRules) / 1e6:0.00}M vs logged {rows.Sum(r => r.HealReal) / 1e6:0.00}M; lowest counterfactual HP {rows.Min(r => r.CfMin):0}% (logged {rows.Min(r => r.LogMin):0}%)");
         Console.WriteLine($"   Accretion: rules' heals on a holder {rows.Sum(r => r.AccHeals)}, inside 3.2 s of another coming off {rows.Sum(r => r.AccDanger)} (logged player {rows.Sum(r => r.RealAccDanger)})");
         foreach (var l in acc) Console.WriteLine($"      {l}");
-        Console.WriteLine("   rules' GCD idle by reason (s): " + string.Join("; ", idle.OrderByDescending(kv => kv.Value).Take(10).Select(kv => $"{kv.Key} {kv.Value / 1000.0:0}")));
+        Console.WriteLine("   rules' GCD idle by reason (s): " + string.Join("; ", idle.OrderByDescending(kv => kv.Value).Take(28).Select(kv => $"{kv.Key} {kv.Value / 1000.0:0.0}")));
         Console.WriteLine("   rule fires: " + string.Join("; ", fires.OrderByDescending(k => k.Value).Select(k => $"{Short(k.Key)} {k.Value}")));
         if (rows.Sum(r => r.Unmodelled) > 0) Console.WriteLine($"   ! unmodelled actions returned {rows.Sum(r => r.Unmodelled)} times");
         Console.WriteLine($"SUMMARY pulls={rows.Count} mins={mins:0.0} pot={rows.Sum(r => r.SimPot) / mins:0} real={rows.Sum(r => r.RealPot) / mins:0} pot1={rows.Sum(r => r.OneSim) / oneMins:0} real1={rows.Sum(r => r.OneReal) / oneMins:0} party={rows.Sum(r => r.SimContrib) / 1e6:0.00} realparty={rows.Sum(r => r.RealContrib) / 1e6:0.00} " +

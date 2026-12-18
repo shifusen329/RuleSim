@@ -2532,6 +2532,35 @@ E2E("AST examples embedded", new[] { "AST_ST_DPS", "AST_AoE_DPS", "AST_ST_Heal",
     var notHeld = burst.Where(n => !When(stRules, n).StartsWith("(canWeave || gcdHeld) && ") || Prop<bool>(AR(stRules, n), "Weave")).ToList();
     E2E("AST_ST_DPS: the burst also while the GCD is held (canWeave || gcdHeld, not weave-only)", notHeld.Count == 0, string.Join(", ", notHeld));
     // Earthly Star where the boss stands (their stars 0-3.5 y from it, healing 7.8-8.0 of 8), where you stand with the option off.
+    // 2026-12-18 (user: "address the clipping the the AST ruleset"; RuleSim scripts/ast_clip_audit.py over that day's five pulls:
+    // 77 s of 751 late). Moving with nothing instant, the abilities due went out first with the GCD held (0.6 s apiece) and
+    // Lightspeed last; and the plan pressed a third ability in the opener's instant GCD. Now Lightspeed / Swiftcast go ahead of
+    // every ability but an urgent heal, nothing is held when Combust is the next spell anyway, and the plan's wide windows
+    // don't clip when the next spell is instant.
+    foreach (var astDps in new[] { "AST_ST_DPS.json", "AST_AoE_DPS.json" })
+    {
+        var rs = AstRules(astDps); var df = AstDefines(astDps);
+        int Ix(string n) => rs.FindIndex(r => Prop<string>(r, "Name") == n);
+        var firstOther = rs.FindIndex(r => Prop<string>(r, "Name").StartsWith("Earthly Star (") && !Prop<string>(r, "Name").Contains("countdown"));
+        E2E($"{astDps}: Lightspeed and Swiftcast for a move go ahead of the other abilities (not an urgent heal), and nothing is held when Combust is next",
+            When(rs, "Lightspeed to move") == "lsMove && !urgentHeal" && When(rs, "Swiftcast to move (ahead of the GCD)") == "swiftMove && !urgentHeal"
+            && Ix("Lightspeed to move") == firstOther - 2 && Ix("Swiftcast to move (ahead of the GCD)") == firstOther - 1 && Ix("Oracle") < Ix("Lightspeed to move")
+            && df["lsMove"] == "lsSpendable && inCombat && hasTarget && moving && movingTime >= 1 && !instantCast && !dotNext && (canWeave || gcdHeld)"
+            && df["swiftMove"] == "optSwiftcastToMove && inCombat && hasTarget && moving && !instantCast && !dotNext && !lsSpendable && !canRaise && !swiftKeep && gcdHeld"
+            && df["dotNext"] == "hasTarget && inRange(Combust) && targetHp > 3 && dotDue"
+            && df["urgentHeal"] == "optTankDignity && tankDanger || inCombat && healHp < optSpotHealHp && !healNoHeal"
+            && df["gcdHeld"].Contains("!instantCast && !dotToMove && !dotNext || !hasTarget") && Ix("Swiftcast to move") > Ix("Swiftcast to move (ahead of the GCD)"),
+            df["lsMove"]);
+    }
+    {
+        var pl = AstDefines("DMU_Mit_AST.json");
+        E2E("DMU_Mit_AST: the wide windows (Revolting Ruin III, Ultimate Embrace, early in the first Mystery Magic's and the last towers' Sun Sign) don't clip when the next spell is instant",
+            pl["instantNext"] == "buff(Buffs.Lightspeed) || buff(Swiftcast)"
+            && pl["beforeWide"] == "rr3Veil || rr3Benison || ueBusters || sunMm1 && sinceCast(MysteryMagic) < 2.6 || sunTowers7 && sinceCast(AllThingsEnding) < 2.2"
+            && pl["beforeShort"] == "sunMm1 || sunTight || sunTowers7 || cuWings || cuRepeater || wingsVeil || wingsBenison || thunderBusters || orchestraBusters"
+            && pl["beforeCast"] == "!casting && remainingGcd < 0.6 && (beforeWide && !instantNext || beforeShort && !(beforeWide && instantNext))"
+            && pl["planSlot"] == "canWeave || gcdHeld || beforeCast");
+    }
     // 2026-12-18 (user: "an option to place Earthly Star either at my location, the target's location, or the midway point"):
     // optStarOnTarget is a three-way choice (0 you, 1 the target, 2 midway: the `midway` target kind), 1 still the default.
     E2E("AST_ST_DPS: Earthly Star on the enemy (optStarOnTarget 1), midway to it (2), where you stand (0)",

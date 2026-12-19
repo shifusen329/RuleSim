@@ -222,9 +222,16 @@ internal sealed class AstSim : IRuleRuntime
     public int Stacks(Actor a, uint status) => st.TryGetValue((a.Id, status), out var s) && s.Expire > T ? s.Stacks : 0;
     private void Give(Actor a, uint status, int ms, int stacks = 0) => st[(a.Id, status)] = new SimStatus { Expire = T + ms, From = T, Stacks = stacks };
     private void Drop(Actor a, uint status) => st.Remove((a.Id, status));
-    public bool HasAny(Actor a, uint status) => Has(a, status) || DotOn(a, status) || W.OthersHave(a, status, T);
+    /// <summary> A model's statuses in place of the log's (the Earthquake model's Accretion, Crust and vulnerability); null: the log's. </summary>
+    public Func<Actor, uint, int, bool?>? StatusView;
+    /// <summary> When the party last lost a status by a model (ms; -1 never); null: the log's. </summary>
+    public Func<uint, int, int?>? LostView;
+    /// <summary> Every heal of the rules' as it lands: (time, target, potency, source, rule). </summary>
+    public Action<int, Actor, double, string, string>? OnHeal;
+    public bool HasAny(Actor a, uint status) => StatusView?.Invoke(a, status, T) is { } v ? v : Has(a, status) || DotOn(a, status) || W.OthersHave(a, status, T);
     private bool DotOn(Actor a, uint status) => status == AS.Combust3 && dots.TryGetValue(a.Id, out var d) && d.Expire > T;
-    public bool Shielded(Actor a) => AS.OtherShields.Any(s => W.OthersHave(a, s, T));
+    public Func<int, bool>? NoShields;
+    public bool Shielded(Actor a) => NoShields?.Invoke(T) != true && AS.OtherShields.Any(s => W.OthersHave(a, s, T));
 
     public int CastTime(AstDef d)
     {
@@ -235,7 +242,10 @@ internal sealed class AstSim : IRuleRuntime
 
     public Actor? Target => SamSim.TargetAt(W, T);
     public double Dist(Actor? t) => t is null ? 99 : W.Dist(W.Me, t, T);
-    private double AllyDist(Actor p) => Vector2.Distance(W.Pos(p, T), W.Pos(W.Me, T));
+    /// <summary> Whose position and movement the rules play from (a model's stand-in body: the logged pure healer through the
+    /// Earthquake); null: the logged player's. </summary>
+    public Func<int, Actor?>? Body;
+    private double AllyDist(Actor p) => Vector2.Distance(W.Pos(p, T), W.Pos(Body?.Invoke(T) ?? W.Me, T));
 
     public IEnumerable<Actor> LivingParty(bool inRange = true) =>
         W.Party.Where(p => !W.Dead(p, T) && (!inRange || p.Id == W.Me.Id || AllyDist(p) <= 30));
@@ -411,9 +421,12 @@ internal sealed class AstSim : IRuleRuntime
     {
         if (W.Dead(tgt, t) || pot <= 0) return;
         Heals.Add((t, tgt, pot, src));
-        if (W.OthersHave(tgt, AS.Accretion, t))
+        var holder = StatusView?.Invoke(tgt, AS.Accretion, t) ?? W.OthersHave(tgt, AS.Accretion, t);
+        var lastOff = LostView?.Invoke(AS.Accretion, t) ?? W.LastLost(W.Party, AS.Accretion, t);
+        OnHeal?.Invoke(t, tgt, pot, src, healRule);
+        if (holder)
         {
-            var e = W.LastLost(W.Party, AS.Accretion, t);
+            var e = lastOff;
             AccretionHeals.Add((t, tgt, src, e < 0 ? 999 : (t - e) / 1000.0, healRule));
         }
     }
@@ -1004,7 +1017,7 @@ internal sealed class AstSim : IRuleRuntime
         Val("partyAlive", () => LivingParty(false).Count());
         Val("partyDead", () => W.Party.Count(p => W.Dead(p, T)));
         F("partyWith", St, 1, a => { var id = a[0].Id; return () => { var l = LivingParty(false).ToList(); return l.Count == 0 ? 0 : 100.0 * l.Count(p => HasAny(p, id)) / l.Count; }; });
-        F("partyLost", St, 1, a => { var id = a[0].Id; return () => { var e = W.LastLost(W.Party, id, T); return e < 0 ? 999 : (T - e) / 1000.0; }; });
+        F("partyLost", St, 1, a => { var id = a[0].Id; return () => { var e = LostView?.Invoke(id, T) ?? W.LastLost(W.Party, id, T); return e < 0 ? 999 : (T - e) / 1000.0; }; });
         F("partyBeyond", [ParamKind.Number], 1, a => { var y = a[0].Value!; return () => LivingParty(false).Count(p => p.Id != W.Me.Id && AllyDist(p) > y() + 0.5); });
         Val("partyInCombat", () => B(T >= 0));
         Val("tankHp", () => LivingParty().Where(World.IsTank).Select(p => Hp(p)).DefaultIfEmpty(100).Min());

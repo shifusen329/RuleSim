@@ -589,20 +589,25 @@ E2E("settings field CustomRuleOptions", wrath.GetType("WrathCombo.Core.Configura
         var first = rx.Where(r => r.Contains("on the healer's Accretion")).ToList();
         var second = rx.Where(r => r.Contains("on the DPS's Accretion")).ToList();
         var mine = sage ? "accMine && " : "";
+        // The Astrologian's plan went through the Earthquake model (RuleSim AstEqModel, 2026-12-18, user: "just make sure the
+        // accretions are removed before they expire without killing anyone"): its deadline is tied to Macrocosmos running out,
+        // it won't take the healer's off while the other holder is nearly full, it heals the party from the hit, and its tank
+        // lines are 70 / 60.
+        var ast = planFile == "DMU_Mit_AST.json";
         E2E($"{planFile}: Accretions the healer's first, then the DPS's, one at a time, safe from the pulse",
             first.Count == heals && second.Count == heals
             && first.All(r => r.Contains("\"target\": \"self 1604, healer 1604\"") && r.Contains("\"when\": \"accDoH"))
             && second.All(r => r.Contains("\"target\": \"dps 1604\"") && r.Contains("\"when\": \"accDoO"))
             && plan.Contains("\"accHHp\": \"hpWithRole(healer, 1604)\"") && plan.Contains("\"accOHp\": \"hpWithRole(dps, 1604)\"")
             && plan.Contains("\"accQuiet\": \"partyWith(3372) == 0 && partyLost(1604) >= 3.2 && partyLost(5454) >= 3.2\"")
-            && plan.Contains("\"accGo\": \"accretion && accQuiet && (accPartySafe && accTanksSafe || accLate)\"")
+            && plan.Contains($"\"accGo\": \"accretion && accQuiet && (accPartySafe && accTanksSafe || accLate){(ast ? " && !macroTooLate" : "")}\"")
             && plan.Contains("\"accPartySafe\": \"partyBelowShielded(optAccSafeHp, 1604) == 0\"")
-            && plan.Contains($"\"accDoH\": \"{mine}accGo && accHUp && (!accOUp || accLate || accOHp > optAccSafeHp)\"")
+            && plan.Contains($"\"accDoH\": \"{mine}accGo && accHUp && (!accOUp || accLate || accOHp > optAccSafeHp{(ast ? " && accOHp < accFillLine" : "")})\"")
             && plan.Contains($"\"accDoO\": \"{mine}accGo && accOUp && !accHUp\"")
-            && plan.Contains("\"accTopUp\": \"accretion && !accLate && (!accPartySafe || accHUp && accOUp && accOHp <= optAccSafeHp)\"")
+            && plan.Contains($"\"accTopUp\": \"{(ast ? "(accretion || eqHurt)" : "accretion")} && !accLate && (!accPartySafe || accHUp && accOUp && accOHp <= optAccSafeHp)\"")
             && plan.Contains("\"accNoFill\": \"(!accHUp || accHHp < 65) && (!accOUp || accOHp < 65)\"")
-            && plan.Contains("\"optAccSafeHp\": \"45\"") && plan.Contains("\"optCrustTankHp\": \"60\"")
-            && plan.Contains("\"optAccTankHp\": \"45\"") && plan.Contains("\"accTanksSafe\": \"optAccTankHp <= 0 || tankHp >= optAccTankHp\"")
+            && plan.Contains("\"optAccSafeHp\": \"45\"") && plan.Contains($"\"optCrustTankHp\": \"{(ast ? 70 : 60)}\"")
+            && plan.Contains($"\"optAccTankHp\": \"{(ast ? 60 : 45)}\"") && plan.Contains("\"accTanksSafe\": \"optAccTankHp <= 0 || tankHp >= optAccTankHp\"")
             && !plan.Contains("optAccFirstLine") && !plan.Contains("1604 3004") && !plan.Contains("1604 3005") && !plan.Contains("accDo1")
             && !plan.Contains("accFirst") && !plan.Contains("accSecond") && !plan.Contains("accPartyLow")
             && (sage ? plan.Contains("\"optAccLeave\": \"1\"") && plan.Contains("\"optAccLeave\": { \"label\": ")
@@ -2532,6 +2537,38 @@ E2E("AST examples embedded", new[] { "AST_ST_DPS", "AST_AoE_DPS", "AST_ST_Heal",
     var notHeld = burst.Where(n => !When(stRules, n).StartsWith("(canWeave || gcdHeld) && ") || Prop<bool>(AR(stRules, n), "Weave")).ToList();
     E2E("AST_ST_DPS: the burst also while the GCD is held (canWeave || gcdHeld, not weave-only)", notHeld.Count == 0, string.Join(", ", notHeld));
     // Earthly Star where the boss stands (their stars 0-3.5 y from it, healing 7.8-8.0 of 8), where you stand with the option off.
+    // 2026-12-18 (user: "hold on the AST is responsible for healing accretions", "just make sure the accretions are removed
+    // before they expire without killing anyone"). In the Earthquake model (`run ... --job=ast --eq`, 15 Earthquakes of the
+    // user's Dec 15-18 pulls with the rules as the pure healer) the plan as it was cleared both in 9, let one expire in 3 and
+    // wiped in 3; as below 13, 0 and 2 (a tank out of the healer's reach on 1 HP; a pull where a DPS held a boss).
+    {
+        var pl = AstDefines("DMU_Mit_AST.json"); var rs = AstRules("DMU_Mit_AST.json");
+        int Ix(string n) => rs.FindIndex(r => Prop<string>(r, "Name") == n);
+        E2E("DMU_Mit_AST: Earthquake: Lightspeed through the Accretions, the party healed from the hit ahead of the tanks' GCD heals, the next holder brought up ahead of its turn",
+            pl["optEqLightspeed"] == "1" && pl["optEqPartyFirst"] == "1" && pl["optAccPrefill"] == "1"
+            && When(rs, "Earthquake: Lightspeed (instant heals through the Accretions)") == "eqLs" && Ix("Earthquake: Lightspeed (instant heals through the Accretions)") < Ix("Earthquake: Stellar Detonation before the Accretions")
+            && pl["eqLs"].Contains("sinceCast(Earthquake) >= 4.4") && pl["eqLs"].Contains("!buff(Buffs.Lightspeed) && charges(Lightspeed) >= 1")
+            && pl["eqHurt"] == "zone == 1363 && castsSeen(Earthquake) == 1 && sinceCast(Earthquake) >= 5 && sinceCast(Earthquake) < 7.5"
+            && pl["partyFirst"] == "optEqPartyFirst && accTopUp && accNoFill && tankHp >= partyFirstTank" && pl["partyFirstTank"] == "35"
+            && When(rs, "Earthquake: Helios for the party (ahead of the tanks' GCD heals)").StartsWith("partyFirst && ")
+            && Ix("Earthquake: Celestial Intersection on a tank under the Crust line") < Ix("Earthquake: Lady of Crowns for the party (ahead of the tanks' GCD heals)")
+            && Ix("Earthquake: Helios for the party (ahead of the tanks' GCD heals)") < Ix("Earthquake: Aspected Benefic on a tank under the Crust line")
+            && pl["prefillH"] == "optAccPrefill && accretion && accHUp && accHHp < accPrefillTo && !accGo" && pl["accPrefillTo"] == "60"
+            && pl["prefillO"] == "optAccPrefill && accretion && !accHUp && accOUp && accOHp < accPrefillTo && !accGo && partyWith(3372) == 0"
+            && Target(rs, "Earthquake: Benefic II on the healer's holder ahead of its turn") == "self 1604, healer 1604" && Target(rs, "Earthquake: Benefic II on the DPS's holder ahead of its turn") == "dps 1604",
+            pl["eqLs"]);
+        E2E("DMU_Mit_AST: Earthquake: the first Accretion is off before Macrocosmos runs out, an Essential Dignity charge stays for each Accretion, no early Microcosmos",
+            pl["macroLate"] == "7" && pl["macroBlock"] == "2.1" && pl["accFillLine"] == "85"
+            && pl["macroEnding"] == "buff(Buffs.Macrocosmos) && buffTime(Buffs.Macrocosmos) < macroLate"
+            && pl["macroTooLate"] == "accretions2 && buff(Buffs.Macrocosmos) && buffTime(Buffs.Macrocosmos) < macroBlock"
+            && pl["accLate"] == "castsSeen(Earthquake) == 1 && (accretions2 && (sinceCast(Earthquake) >= 14.5 || macroEnding) || sinceCast(Earthquake) >= 18)"
+            && pl["edSpare"] == "charges(EssentialDignity) > if(accretion && !accretions2, 1, 2)"
+            && When(rs, "Earthquake: Essential Dignity on a tank under the Crust line").Contains("edSpare") && When(rs, "Earthquake: Essential Dignity before an Accretion (the lowest without one)").EndsWith("&& edSpare")
+            && !pl.ContainsKey("optEqMicro") && !pl.ContainsKey("microPre")
+            && pl["eqLsKeep"] == "optEqLightspeed && zone == 1363 && castsSeen(ThunderIII) >= 2 && castsSeen(Earthquake) == 0"
+            && new[] { "AST_ST_DPS.json", "AST_AoE_DPS.json" }.All(f => AstDefines(f)["eqLsKeep"] == "zone == 1363 && castsSeen(ThunderIII) >= 2 && castsSeen(Earthquake) == 0" && AstDefines(f)["lsSpendable"].Contains("charges(Lightspeed) >= 2 || !eqLsKeep && (")),
+            pl["accLate"]);
+    }
     // 2026-12-18 (user: "How much overhealing is lost due to Ixochole and Pneuma firing one after the other?", then "implement"):
     // 48 pairs in the user's Dancing Mad Sage pulls, the second heal about half overheal. Each waits for the other's heal to show.
     foreach (var sgeFile in new[] { "SGE_ST_DPS.json", "SGE_AoE_Heal.json" })

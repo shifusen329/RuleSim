@@ -26,6 +26,8 @@ internal static class AstCommands
     public const byte AstJob = 33;
     /// <summary> The rules' heals on Accretion holders over the whole run, by action and rule: (count, inside 3.2 s of another coming off). </summary>
     private static readonly Dictionary<string, (int N, int Danger)> AccByRule = new();
+    /// <summary> --eq: each Earthquake's outcome in the model (pull, verdict, when each Accretion came off after the cast). </summary>
+    private static readonly List<(string Pull, string Verdict, List<double> Off)> EqVerdicts = new();
 
     public static bool Handles(string[] args) =>
         args.Length > 2 && args[0] is "run" or "timeline" or "calibrate" or "pulls" && (args[2] == "ast" || args.Contains("--job=ast"));
@@ -147,7 +149,7 @@ internal static class AstCommands
 
     // ---------------------------------------------------------------- simulate
 
-    public sealed record Result(PullSummary S, World W, AstSim Sim, List<string> Files, int EndMs, bool PreCards);
+    public sealed record Result(PullSummary S, World W, AstSim Sim, List<string> Files, int EndMs, bool PreCards, AstEqModel? Eq = null);
 
     private static World Load(PullSummary s, uint meId, EncounterRegistry registry) =>
         new(PullLoader.Load(s, null, registry), meId) { MinStep = double.Parse(Opt("step", "0.25")), RunSpeed = double.Parse(Opt("run", "5")) };
@@ -170,14 +172,38 @@ internal static class AstCommands
             cfm = m;
             sim.HpView = (p, t) => m.CfPct(p, t);
         }
+        // --eq[=pulse %]: Phase 3's Earthquake simulated (AstEqModel): the rules heal the Accretions off themselves.
+        AstEqModel? eqm = null;
+        if (A.FirstOrDefault(a => a == "--eq" || a.StartsWith("--eq=")) is { } eqArg)
+        {
+            eqm = AstEqModel.TryCreate(w, sim, hpPerPot, eqArg.Length > 5 ? double.Parse(eqArg[5..], System.Globalization.CultureInfo.InvariantCulture) : 35);
+            if (eqm is { } em)
+            {
+                em.Verbose = A.Contains("--eq-verbose");
+                em.OthersRemove = A.Contains("--eq-others");
+                // Shields are not shown to the rules in the model: its pulses are the logged hits at full size (a shield's share
+                // included), so a shield's 10% credit would be counted twice.
+                sim.NoShields = t => em.Active(t);
+                // The rules stand where the pull's own pure healer stood (the role they replace): the logged player may be a melee
+                // on one boss, 30 y from the other tank.
+                var pure = w.Party.FirstOrDefault(p => p.Id != w.Me.Id && (int)p.Job is 24 or 33);
+                if (pure is not null) sim.Body = t => em.Active(t) ? pure : null;
+                var inner = sim.HpView;
+                sim.HpView = (p, t) => em.Pct(p, t) ?? (inner is null ? w.HpPct(p, t) : inner(p, t));
+                sim.StatusView = em.Status;
+                sim.LostView = em.LastLost;
+                sim.OnHeal = em.RulesHeal;
+            }
+        }
         while (sim.T < r.EndMs)
         {
             sim.Advance(20);
+            eqm?.AdvanceTo(sim.T);
             if (cfm is not null && sim.T >= 0) cfm.AdvanceTo(sim.T);
             sim.Press(files);
         }
         sim.Finish();
-        return new Result(s, w, sim, describe, r.EndMs, pre);
+        return new Result(s, w, sim, describe, r.EndMs, pre, eqm);
     }
 
     // ---------------------------------------------------------------- the logged player
@@ -371,6 +397,12 @@ internal static class AstCommands
                 foreach (var (k, v) in x.Sim.RuleFires) fires[k] = fires.GetValueOrDefault(k) + v;
                 foreach (var g in x.Sim.Idle.GroupBy(i2 => $"{i2.Reason} [{Short(i2.Rule)}]")) idle[g.Key] = idle.GetValueOrDefault(g.Key) + g.Sum(i2 => i2.Ms);
                 accList.AddRange(x.Sim.AccretionHeals.Where(h => h.SinceOtherOff < 3.2).Select(h => $"{row.Label} {SageSim.F(h.T)} {h.Src} -> {h.Target.Name} ({h.SinceOtherOff:0.0}s after another Accretion came off) [{h.Rule}]"));
+                if (x.Eq is { } eqModel)
+                {
+                    EqVerdicts.Add((row.Label, eqModel.Verdict, eqModel.Off.Select(o => o.OffAt).ToList()));
+                    Console.WriteLine($"   EARTHQUAKE {row.Label} (cast at {SageSim.F(eqModel.EqMs)}): {eqModel.Verdict}; off at {string.Join(", ", eqModel.Off.Select(o => $"+{o.OffAt:0.0} ({o.Role})"))}; pulses {eqModel.Pulses}, Crusts broken {eqModel.CrustBreaks}, deaths {eqModel.Deaths}");
+                    if (A.Contains("--eq-log") || eqModel.Verdict != "ok") foreach (var l in eqModel.Log) Console.WriteLine($"        {l}");
+                }
                 foreach (var h in x.Sim.AccretionHeals) { var k = $"{h.Src} [{h.Rule}]"; var v = AccByRule.GetValueOrDefault(k); AccByRule[k] = (v.N + 1, v.Danger + (h.SinceOtherOff < 3.2 ? 1 : 0)); }
                 if (pulls.Count == 1 && Logs(logSpec).Count == 1 || A.Contains("--detail")) PrintPull(x, act, row, hpPerPot);
                 else PrintShort(x, row);
@@ -609,6 +641,14 @@ internal static class AstCommands
         Console.WriteLine($"   healing: rules {rows.Sum(r => r.HealRules) / 1e6:0.00}M vs logged {rows.Sum(r => r.HealReal) / 1e6:0.00}M; lowest counterfactual HP {rows.Min(r => r.CfMin):0}% (logged {rows.Min(r => r.LogMin):0}%)");
         Console.WriteLine($"   Accretion: rules' heals on a holder {rows.Sum(r => r.AccHeals)}, inside 3.2 s of another coming off {rows.Sum(r => r.AccDanger)} (logged player {rows.Sum(r => r.RealAccDanger)})");
         foreach (var l in acc) Console.WriteLine($"      {l}");
+        if (EqVerdicts.Count > 0)
+        {
+            var firsts = EqVerdicts.Where(v => v.Off.Count >= 1).Select(v => v.Off[0]).OrderBy(x => x).ToList();
+            var seconds = EqVerdicts.Where(v => v.Off.Count >= 2).Select(v => v.Off[1]).OrderBy(x => x).ToList();
+            Console.WriteLine($"   EARTHQUAKE MODEL: {EqVerdicts.Count} Earthquakes: {string.Join(", ", EqVerdicts.GroupBy(v => v.Verdict).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}"))}"
+                + (firsts.Count > 0 ? $"; first off +{firsts[0]:0.0} / {firsts[firsts.Count / 2]:0.0} / {firsts[^1]:0.0} s (min / median / max)" : "")
+                + (seconds.Count > 0 ? $"; second off +{seconds[0]:0.0} / {seconds[seconds.Count / 2]:0.0} / {seconds[^1]:0.0} s (expiry +21.4)" : ""));
+        }
         foreach (var kv in AccByRule.OrderByDescending(kv => kv.Value.N)) Console.WriteLine($"      by rule: {kv.Value.N,3} heals on a holder, {kv.Value.Danger} inside 3.2 s: {kv.Key}");
         Console.WriteLine("   rules' GCD idle by reason (s): " + string.Join("; ", idle.OrderByDescending(kv => kv.Value).Take(28).Select(kv => $"{kv.Key} {kv.Value / 1000.0:0.0}")));
         Console.WriteLine("   rule fires: " + string.Join("; ", fires.OrderByDescending(k => k.Value).Select(k => $"{Short(k.Key)} {k.Value}")));

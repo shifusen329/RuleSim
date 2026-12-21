@@ -145,6 +145,8 @@ internal sealed class SamSim : IRuleRuntime
     public int Cancels, Gcds, Unmodelled, KenkiWasted, MeditationWasted, CastsLostTarget;
     /// <summary> Finishers that granted a Sen already held (2026-11-27: Meikyo stacks spent on held Sen at Phase 3's start). </summary>
     public int SenWastedMeikyo, SenWastedCombo;
+    public int MeikyoOnStarter;
+    public readonly List<(int T, string Rule)> MeikyoStarterAt = new();
     public readonly List<(int T, string Name, string Rule, int MovedInMs)> CancelLog = new();
     public readonly List<(int T, string Phase, string Reason, string Rule, int Ms)> Idle = new();
     public int AvailMs, BusyMs, OutOfMeleeMs, BanaUpMs, DeadMs, IncapMs;
@@ -703,6 +705,8 @@ internal sealed class SamSim : IRuleRuntime
         RuleFires[rule] = RuleFires.GetValueOrDefault(rule) + 1;
         if (cds.TryGetValue(d.Id, out var cd)) cd.Use(T);
         var meikyo = Has(SS.Meikyo) && MeikyoStacks > 0;
+        // A Meikyo stack spent on a combo starter (Gyofu, Fuko) makes no Sen: counted (user, 2026-12-21: "wasted Gyofu uses under Meikyo").
+        if (meikyo && T >= 0 && d.Id is SA.Gyofu or SA.Hakaze or SA.Fuko) { MeikyoOnStarter++; MeikyoStarterAt.Add((T, rule)); }
         if (meikyo && SA.ComboFamily.Contains(d.Id) && --MeikyoStacks <= 0) Drop(SS.Meikyo);
 
         var potency = d.Potency;

@@ -312,7 +312,7 @@ if (samSet is not null)
 {
     var rules = ((IEnumerable)samSet.GetType().GetProperty("Rules")!.GetValue(samSet)!).Cast<object>().ToList();
     var ids = rules.ToDictionary(r => Prop<string>(r, "Name"), r => Prop<uint>(r, "ActionId"));
-    E2E("rule count", rules.Count == 23, $"({rules.Count})");   // 23 since the auto-target rule (2026-10-28)
+    E2E("rule count", rules.Count == 29, $"({rules.Count})");   // 23 since the auto-target rule (2026-10-28); 29 with the Meikyo guards (2026-12-21)
     E2E("Senei id", ids["Senei"] == 16481);
     E2E("role TrueNorth id", ids["True North"] == 7546);
     E2E("Iaijutsu id", ids["Higanbana"] == 7867);
@@ -321,7 +321,30 @@ if (samSet is not null)
     E2E("replaces Hakaze+Gyofu", replaces.SetEquals([7477u, 36963u]));
     var defines = ((IEnumerable)samSet.GetType().GetProperty("Defines")!.GetValue(samSet)!).Cast<object>().Count();
     // 8 rotation defines + optBurstTrashHp and holdBurst (2026-10-21 trash burst hold).
-    E2E("defines compiled", defines == 11, $"({defines})");   // 11 with optAutoTarget (2026-10-28)
+    E2E("defines compiled", defines == 13, $"({defines})");   // 11 with optAutoTarget (2026-10-28); 13 with meikyoNow and meikyoFull (2026-12-21)
+    // 2026-12-21 (user: "check the SAM logs and investigate wasted Gyofu uses under Meikyo"): 21 Gyofus under Meikyo in the
+    // user's logs of Dec 10-20 (RuleSim scripts/sam_meikyo_gyofu.py), each a stack for no Sen. Three ways in: every Sen held
+    // and moving (the Iaijutsu has a cast, the next instant was Gyofu), the no-target auto-target press (always Gyofu), and a
+    // Gyofu queued before Meikyo's status showed. Replay over 48 pulls: 44 stacks on Gyofu -> 0, potency +0.2%.
+    {
+        var malTxt = File.ReadAllText(args[2]); var simpleTxt = File.ReadAllText(args[1]);
+        int Pos(string t, string name) => t.IndexOf($"\"name\": \"{name}\"", StringComparison.Ordinal);
+        E2E("SAM_Lv100_SlowMAL: no Gyofu under Meikyo: the status counts from the press, every Sen held and moving waits then Enpi, the no-target press is a finisher",
+            malTxt.Contains("\"meikyo\": \"buff(MeikyoShisui) || justUsed(MeikyoShisui, 1.2)\"") && malTxt.Contains("\"meikyoFull\": \"meikyo && sen == 3\"")
+            && malTxt.Contains("\"optMeikyoMoveWait\": \"1.5\"") && malTxt.Contains("\"optMeikyoMoveWait\": { \"label\"")
+            && malTxt.Contains("\"when\": \"meikyoFull && !kaeshiHeld && inCombat && hasTarget && moving && movingTime < optMeikyoMoveWait && inRange(MidareSetsugekka)\"")
+            && malTxt.Contains("{ \"name\": \"Enpi (Meikyo with every Sen held: takes no stack)\", \"action\": \"Enpi\", \"when\": \"meikyoFull && inCombat && hasTarget\" }")
+            && Pos(malTxt, "Midare / Tendo Setsugekka") < Pos(malTxt, "Meikyo with every Sen held, moving: wait for the cast")
+            && Pos(malTxt, "Enpi (out of melee)") < Pos(malTxt, "Enpi (Meikyo with every Sen held: takes no stack)") && Pos(malTxt, "Enpi (Meikyo with every Sen held: takes no stack)") < Pos(malTxt, "Meikyo Kasha")
+            && malTxt.Contains("\"when\": \"optAutoTarget && autoTarget && !meikyo\"") && malTxt.Contains("\"when\": \"optAutoTarget && autoTarget && meikyo && !gauge(HasKa)\"")
+            && malTxt.Contains("\"when\": \"optAutoTarget && autoTarget && meikyoFull && !kaeshiHeld && !moving\"")
+            && Pos(malTxt, "Meikyo Kasha (no target: the game's auto-target picks one)") < Pos(malTxt, "Gyofu (no target: the game's auto-target picks one)"));
+        E2E("SAM_Simple: no Gyofu under Meikyo either",
+            simpleTxt.Contains("\"meikyoNow\": \"buff(MeikyoShisui) || justUsed(MeikyoShisui, 1.2)\"") && simpleTxt.Contains("\"meikyoFull\": \"meikyoNow && sen == 3\"")
+            && simpleTxt.Contains("\"when\": \"optAutoTarget && autoTarget && !meikyoNow\"") && simpleTxt.Contains("\"when\": \"meikyoNow && !gauge(HasGetsu)\"")
+            && simpleTxt.Contains("\"when\": \"meikyoFull && inCombat && hasTarget\"")
+            && Pos(simpleTxt, "Enpi (Meikyo with every Sen held: takes no stack)") < Pos(simpleTxt, "Meikyo Gekko") && Pos(simpleTxt, "Meikyo Gekko") < Pos(simpleTxt, "Combo starter"));
+    }
 }
 
 var malPath = args[2];
@@ -1799,7 +1822,8 @@ E2E("GNB examples embedded", new[] { "GNB_ST", "GNB_AoE", "DMU_Mit_GNB" }.All(n 
     // 2026-11-19: Sage's optTankShieldSting (0-3) in SGE_ST_DPS.json and its mirror in DMU_Mit_SGE.json. 49 since 2026-11-27:
     // the Astrologian's optOpenerCardDelay (s) in AST_ST_DPS.json and AST_AoE_DPS.json. 50 since 2026-11-29: DNC_ST.json's optFeatherWindow (s), now 0 by default.
     // 53 since 2026-12-13: NIN_ST.json's optDokumoriHoldHp, optKunaiHoldHp and optHoldKamaitachi (s).
-    E2E("value options at 0 or 1 are \"number\" (a text field in the settings, not a checkbox)", unmarked.Count == 0 && marked == 53,
+    E2E("value options at 0 or 1 are \"number\" (a text field in the settings, not a checkbox)", unmarked.Count == 0 && marked == 54,   // 54 with SAM_Lv100_SlowMAL's optMeikyoMoveWait (2026-12-21)
+       
         $"{marked} marked; {string.Join(", ", unmarked)}");
 
     // The trash burst hold in every job's DPS files (the user, 2026-11-03: "Apply the hold 2min burst for trash to all

@@ -339,6 +339,23 @@ if (samSet is not null)
             && malTxt.Contains("\"when\": \"optAutoTarget && autoTarget && !meikyo\"") && malTxt.Contains("\"when\": \"optAutoTarget && autoTarget && meikyo && !gauge(HasKa)\"")
             && malTxt.Contains("\"when\": \"optAutoTarget && autoTarget && meikyoFull && !kaeshiHeld && !moving\"")
             && Pos(malTxt, "Meikyo Kasha (no target: the game's auto-target picks one)") < Pos(malTxt, "Gyofu (no target: the game's auto-target picks one)"));
+        // 2026-12-21 (user: "implement a similar mechanism [to the Ninja's] by which Gekko or Kasha is dynamically chosen based on
+        // position assuming neither sen is registered, assuming Getsu and/or Ka don't need to be refreshed"). Replay over 48 pulls:
+        // Gekko / Kasha missed 511 -> 442 (under Meikyo 105 -> 65, in combos 406 -> 377), True North 13.7 -> 13.5 per 10 min.
+        E2E("SAM_Lv100_SlowMAL: with neither Getsu nor Ka held and both buffs safe, Gekko behind the target and Kasha at its flank (optSenByPosition, on); True North (Meikyo) follows what Meikyo presses next",
+            malTxt.Contains("\"optSenByPosition\": \"1\"") && malTxt.Contains("\"optSenByPosition\": { \"label\"")
+            && malTxt.Contains("\"senFree\": \"optSenByPosition && needsPositionals && !buff(TrueNorth) && !gauge(HasGetsu) && !gauge(HasKa) && buffTime(Fugetsu) > 4 * gcd && buffTime(Fuka) > 4 * gcd\"")
+            && malTxt.Contains("\"byRear\": \"senFree && rear\"") && malTxt.Contains("\"byFlank\": \"senFree && flank\"")
+            && malTxt.Contains("\"meikyoGekkoNext\": \"!gauge(HasGetsu) && (gauge(HasKa) || byRear || sen == 0 && banaDueNow && !byFlank)\"")
+            && malTxt.Contains("\"meikyoKashaNext\": \"!gauge(HasKa) && !meikyoGekkoNext\"")
+            && malTxt.Contains("\"when\": \"needsPositionals && !buff(TrueNorth) && meikyo && (!rear && meikyoGekkoNext || !flank && meikyoKashaNext)\"")
+            && malTxt.Contains("{ \"name\": \"Meikyo Gekko (standing behind, neither Getsu nor Ka held)\", \"action\": \"Gekko\", \"when\": \"meikyo && byRear\" }")
+            && malTxt.Contains("\"when\": \"meikyo && sen == 0 && banaDueNow && !byFlank\"")
+            && malTxt.Contains("{ \"name\": \"Shifu (standing at the flank, neither Getsu nor Ka held)\", \"action\": \"Shifu\", \"when\": \"afterStarter && byFlank\" }")
+            && Pos(malTxt, "Meikyo Gekko (standing behind, neither Getsu nor Ka held)") < Pos(malTxt, "Meikyo Kasha")
+            && Pos(malTxt, "Meikyo Gekko (before Meikyo runs out; standing behind, neither Getsu nor Ka held)") < Pos(malTxt, "Meikyo Kasha (before Meikyo runs out)")
+            && Pos(malTxt, "Shifu (Fuka would run out)") < Pos(malTxt, "Shifu (standing at the flank, neither Getsu nor Ka held)")
+            && Pos(malTxt, "Shifu (standing at the flank, neither Getsu nor Ka held)") < Pos(malTxt, "Jinpu\", \"action\": \"Jinpu\", \"when\": \"afterStarter && !gauge(HasGetsu)"));
         E2E("SAM_Simple: no Gyofu under Meikyo either",
             simpleTxt.Contains("\"meikyoNow\": \"buff(MeikyoShisui) || justUsed(MeikyoShisui, 1.2)\"") && simpleTxt.Contains("\"meikyoFull\": \"meikyoNow && sen == 3\"")
             && simpleTxt.Contains("\"when\": \"optAutoTarget && autoTarget && !meikyoNow\"") && simpleTxt.Contains("\"when\": \"meikyoNow && !gauge(HasGetsu)\"")

@@ -1027,7 +1027,7 @@ internal sealed class AstSim : IRuleRuntime
         Val("healIsTank", () => B(HealTarget is { } h && World.IsTank(h)));
         Val("healIsSelf", () => B(HealTarget?.Id == W.Me.Id));
         F("healHas", St, 1, a => { var id = a[0].Id; return () => B(HealTarget is { } h && HasAny(h, id)); });
-        F("healTime", St, 1, a => { var id = a[0].Id; return () => HealTarget is { } h ? Math.Max(Left(h, id), W.OthersTime(h, id, T)) : 0; });
+        F("healTime", St, 1, a => { var id = a[0].Id; return () => HealTarget is { } h ? Math.Max(Left(h, id), W.OthersTimer(h, id, T)) : 0; });
         Val("healDistance", () => HealTarget is { } h ? W.Dist(W.Me, h, T) : 0);
         Val("ttIsParty", () => B(TT is not null));
         Val("ttIsTank", () => B(TT is { } t && World.IsTank(t)));

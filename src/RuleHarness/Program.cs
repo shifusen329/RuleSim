@@ -1839,7 +1839,7 @@ E2E("GNB examples embedded", new[] { "GNB_ST", "GNB_AoE", "DMU_Mit_GNB" }.All(n 
     // 2026-11-19: Sage's optTankShieldSting (0-3) in SGE_ST_DPS.json and its mirror in DMU_Mit_SGE.json. 49 since 2026-11-27:
     // the Astrologian's optOpenerCardDelay (s) in AST_ST_DPS.json and AST_AoE_DPS.json. 50 since 2026-11-29: DNC_ST.json's optFeatherWindow (s), now 0 by default.
     // 53 since 2026-12-13: NIN_ST.json's optDokumoriHoldHp, optKunaiHoldHp and optHoldKamaitachi (s).
-    E2E("value options at 0 or 1 are \"number\" (a text field in the settings, not a checkbox)", unmarked.Count == 0 && marked == 56,   // 56 with the Astrologian optTankRecoverHp in two files (2026-12-23); 54 with SAM_Lv100_SlowMAL's optMeikyoMoveWait (2026-12-21)
+    E2E("value options at 0 or 1 are \"number\" (a text field in the settings, not a checkbox)", unmarked.Count == 0 && marked == 58,   // 58 with the Astrologian optInvulnLead and optTankRecoverHp in two files (2026-12-23); 54 with SAM_Lv100_SlowMAL's optMeikyoMoveWait (2026-12-21)
        
         $"{marked} marked; {string.Join(", ", unmarked)}");
 
@@ -2622,22 +2622,31 @@ E2E("AST examples embedded", new[] { "AST_ST_DPS", "AST_AoE_DPS", "AST_ST_Heal",
             && pn.Count >= 1 && pn.All(r => Prop<string>(r, "WhenSource").EndsWith("&& !ixoLanding")),
             string.Join(" | ", ixo.Concat(pn).Select(r => Prop<string>(r, "Name"))));
     }
-    // 2026-12-23 (user: "audit the AST pulls and identify why the fuck the tank was dying"; RuleSim scripts/tank_death_audit.py).
-    // The Dark Knight took the second Hyperdrive on Living Dead in four pulls; Walking Dead and Undead Rebirth counted as
-    // "invulnerable", so the rules gave him one Essential Dignity (wiped by the next Hyperdrive hit) and nothing for the 6 to 7 s
-    // of Undead Rebirth; he came out on 1 HP and died to the next auto-attack in one pull. Now Undead Rebirth makes him a tank in
-    // danger up to optTankRecoverHp with the GCD heals alongside the abilities, and early Walking Dead spends nothing.
+    // 2026-12-23 (user: "audit the AST pulls and identify why the fuck the tank was dying"; RuleSim scripts/tank_death_audit.py;
+    // then "Walking Dead and Holmgang prevent the tank from going below 1 HP. They need to be healed after it expires.").
+    // The Dark Knight took the second Hyperdrive on Living Dead in four pulls and sat on 1 to 12% through Walking Dead and Undead
+    // Rebirth; an auto-attack fired 0.4 s before Undead Rebirth ran out landed 0.4 s after and killed him. Nothing is healed while
+    // a 1 HP floor is up (Holmgang, Walking Dead, Undead Rebirth); the heals go out together in its last optInvulnLead seconds and
+    // for 8 s after it, up to optTankRecoverHp.
     foreach (var astDps in new[] { "AST_ST_DPS.json", "AST_AoE_DPS.json" })
     {
         var rs = AstRules(astDps); var df = AstDefines(astDps);
-        E2E($"{astDps}: a Dark Knight in Undead Rebirth is healed up (optTankRecoverHp 70), nothing is spent in the first 5 s of Walking Dead",
-            df["optTankRecoverHp"] == "70" && df["tankNoHeal"] == "tankHas(82) || tankHas(409) || tankHas(810) || tankHas(1836)"
-            && df["tankWalking"] == "tankHas(811)" && df["tankComingOut"] == "tankHas(3255)"
-            && df["tankDanger"] == "planZone && inCombat && !tankNoHeal && !tankWalking && (tankHp < optTankDangerHp || tankComingOut && tankHp < optTankRecoverHp)"
-            && df["tankGcd"] == "optTankGcdHeal && tankDanger && !tankWalking && (tankComingOut || charges(EssentialDignity) < 1 && charges(CelestialIntersection) < 1) && !eqRegenHold"
-            && df["walkingEarly"] == "healHas(811) && healTime(811) > 5" && df["healNoHeal"].EndsWith("|| walkingEarly")
-            && When(rs, "Benefic II on a tank in danger (nothing cheaper left)").StartsWith("(optTankBeneficHp > 0 && tankHp < optTankBeneficHp || tankComingOut) && tankGcd && tankHas(835)")
-            && Target(rs, "Essential Dignity on a tank in danger") == "tank !82 !409 !810 !1836" && Target(rs, "Celestial Intersection on a tank in danger") == "tank !1889 !82 !409 !810 !1836",
+        const string ending = " on a tank whose 1 HP floor is ending";
+        int At(string name) => rs.FindIndex(r => Prop<string>(r, "Name") == name);
+        E2E($"{astDps}: a tank on a 1 HP floor (Holmgang, Walking Dead, Undead Rebirth) is healed in its last 3 s and for 8 s after, not while it is up",
+            df["optInvulnLead"] == "3" && df["optTankRecoverHp"] == "70"
+            && df["floorEnding"] == "optInvulnLead > 0 && healIsTank && (healHas(409) && healTime(409) <= optInvulnLead || healHas(811) && healTime(811) <= optInvulnLead || healHas(3255) && healTime(3255) <= optInvulnLead)"
+            && df["floorHeal"] == "planZone && inCombat && floorEnding && healHp < optTankRecoverHp"
+            && df["floorOut"] == "!tankInvuln && (partyLost(409) < 8 || partyLost(811) < 8 || partyLost(3255) < 8)"
+            && df["tankInvuln"] == "tankHas(82) || tankHas(409) || tankHas(810) || tankHas(811) || tankHas(3255) || tankHas(1836)"
+            && df["tankDanger"] == "planZone && inCombat && !tankInvuln && (tankHp < optTankDangerHp || floorOut && tankHp < optTankRecoverHp)"
+            && df["tankGcd"] == "optTankGcdHeal && tankDanger && (floorOut || charges(EssentialDignity) < 1 && charges(CelestialIntersection) < 1) && !eqRegenHold"
+            && df["healNoHeal"].Contains("healHas(409) && healTime(409) > optInvulnLead || healHas(811) && healTime(811) > optInvulnLead || healHas(3255) && healTime(3255) > optInvulnLead")
+            && df["urgentHeal"].StartsWith("optTankDignity && (tankDanger || floorHeal) && ")
+            && new[] { "Essential Dignity", "Celestial Intersection", "Aspected Benefic", "Benefic II" }.All(n => Target(rs, n + ending) == "heal" && When(rs, n + ending).Contains("floorHeal"))
+            && At("Essential Dignity" + ending) < At("Essential Dignity on a tank in danger")
+            && At("Aspected Benefic" + ending) < At("Aspected Benefic on a tank in danger")
+            && When(rs, "Benefic II on a tank in danger (nothing cheaper left)").StartsWith("(optTankBeneficHp > 0 && tankHp < optTankBeneficHp || floorOut) && tankGcd && tankHas(835)"),
             df["tankDanger"]);
     }
     // 2026-12-18 (user: "address the clipping the the AST ruleset"; RuleSim scripts/ast_clip_audit.py over that day's five pulls:
@@ -2659,7 +2668,7 @@ E2E("AST examples embedded", new[] { "AST_ST_DPS", "AST_AoE_DPS", "AST_ST_Heal",
             // An urgent heal only counts while one of the two rules can give it: under the Accretions the spot heal stands down
             // (eqHold), and it must not keep Lightspeed and Swiftcast waiting (found in the 2026-12-18 Accretion audit).
             && df["urgentCharges"] == "if(eqKeep, 2, 1)"
-            && df["urgentHeal"] == "optTankDignity && tankDanger && (charges(EssentialDignity) >= urgentCharges || charges(CelestialIntersection) >= urgentCharges) || inCombat && healHp < optSpotHealHp && !healNoHeal && (!eqHold || healIsTank) && charges(EssentialDignity) >= urgentCharges"
+            && df["urgentHeal"] == "optTankDignity && (tankDanger || floorHeal) && (charges(EssentialDignity) >= urgentCharges || charges(CelestialIntersection) >= urgentCharges) || inCombat && healHp < optSpotHealHp && !healNoHeal && (!eqHold || healIsTank) && charges(EssentialDignity) >= urgentCharges"
             && df["gcdHeld"].Contains("!instantCast && !dotToMove && !dotNext || !hasTarget") && Ix("Swiftcast to move") > Ix("Swiftcast to move (ahead of the GCD)"),
             df["lsMove"]);
     }

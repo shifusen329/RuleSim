@@ -282,6 +282,25 @@ internal sealed class World
         return left;
     }
 
+    /// <summary>
+    ///     Seconds left on a status from someone else as the game shows it at t: the application in force plus its duration.
+    ///     OthersTime also cuts it at the logged removal, which the game can't know ahead (2026-12-23: Walking Dead, 10 s,
+    ///     turned into Undead Rebirth 4 s in, so 2 s in it read "1.8 s left" and a rule waiting for its last seconds fired).
+    ///     Falls back to OthersTime when the log gave no duration.
+    /// </summary>
+    public double OthersTimer(Actor target, uint statusId, int t)
+    {
+        if (!others.TryGetValue(target.Id, out var l)) return 0;
+        double left = 0;
+        foreach (var s in l)
+            if (s.StatusId == statusId && s.Active(t))
+            {
+                var a = s.AppliedAt(t);
+                left = Math.Max(left, a.Duration is > 0 and < 9000 ? (a.T + (int)(a.Duration * 1000) - t) / 1000.0 : ((s.ExpiresAt(t) ?? s.EndMs) - t) / 1000.0);
+            }
+        return left;
+    }
+
     /// <summary> Stacks of a status (by id) from someone else on the target; 0 if none. </summary>
     public int OthersStacks(Actor target, uint statusId, int t) =>
         others.TryGetValue(target.Id, out var l) ? l.Where(s => s.StatusId == statusId && s.Active(t)).Select(s => s.AppliedAt(t).Stacks).DefaultIfEmpty(0).Max() : 0;

@@ -2802,6 +2802,15 @@ E2E("AST examples embedded", new[] { "AST_ST_DPS", "AST_AoE_DPS", "AST_ST_Heal",
             // outside Dancing Mad the old lines stand
             && df["optRaptureHp"] == "60" && df["optRaptureHurt"] == "5" && df["optMedicaHp"] == "40" && df["optMedicaHurt"] == "5",
             df["topUp"]);
+        // 2026-12-28 (user: "where does the fucking mit sheet say to put it?", "is LoJ survivable without it?", "move it."): Phase 1's
+        // second Plenary goes on the second Double-Trouble Trap and Gravity III; the first is pressed before the Light of Judgment
+        // bar so that it is back (the Trap hits 55.6 s after that Light of Judgment does).
+        var wp = AstDefines("DMU_Mit_WHM.json");
+        E2E("DMU_Mit_WHM: Plenary early for Light of Judgment 1, then on the second Double-Trouble Trap (the second Light of Judgment only as a fallback)",
+            wp["loj1Early"] == "castsSeen(MysteryMagic) == 2 && castsSeen(LightOfJudgment) == 0 && sinceCast(MysteryMagic) >= 5.0 && sinceCast(MysteryMagic) < 7.6"
+            && wp["dtt2"] == "castsSeen(RevoltingRuinIII) == 2 && castsSeen(LightOfJudgment) == 1 && sinceCast(RevoltingRuinIII) >= 20.5 && sinceCast(RevoltingRuinIII) < 26.5"
+            && wp["plenaryWhen"].StartsWith("loj1Early || loj1 || dtt2 || loj2 || forsaken1 ||") && wp["shortMit"].StartsWith("(loj1Early || loj1 || dtt2 || loj2 || forsaken1) && ready(PlenaryIndulgence)"),
+            wp["plenaryWhen"]);
         E2E("nontank target kind", RuleTargets.TryParseKind("nontank", out var ntKind) && ntKind == RuleTarget.NonTank && RuleTargets.Names.Contains("nontank"));
     }
     // 2026-12-18 (user: "Do the same for assylum and liturgy of the bell for WHM"): Asylum and the Bell where you stand (0, the

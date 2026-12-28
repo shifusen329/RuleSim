@@ -348,7 +348,7 @@ if (samSet is not null)
             && malTxt.Contains("\"byRear\": \"senFree && rear\"") && malTxt.Contains("\"byFlank\": \"senFree && flank\"")
             && malTxt.Contains("\"meikyoGekkoNext\": \"!gauge(HasGetsu) && (gauge(HasKa) || byRear || sen == 0 && banaDueNow && !byFlank)\"")
             && malTxt.Contains("\"meikyoKashaNext\": \"!gauge(HasKa) && !meikyoGekkoNext\"")
-            && malTxt.Contains("\"when\": \"needsPositionals && !buff(TrueNorth) && meikyo && (!rear && meikyoGekkoNext || !flank && meikyoKashaNext)\"")
+            && malTxt.Contains("\"when\": \"optTrueNorth && meikyo && wrongSide && !buff(TrueNorth)\"") && malTxt.Contains("\"gekkoNext\": \"if(meikyo, meikyoGekkoNext, combo(Jinpu))\"")
             && malTxt.Contains("{ \"name\": \"Meikyo Gekko (standing behind, neither Getsu nor Ka held)\", \"action\": \"Gekko\", \"when\": \"meikyo && byRear\" }")
             && malTxt.Contains("\"when\": \"meikyo && sen == 0 && banaDueNow && !byFlank\"")
             && malTxt.Contains("{ \"name\": \"Shifu (standing at the flank, neither Getsu nor Ka held)\", \"action\": \"Shifu\", \"when\": \"afterStarter && byFlank\" }")
@@ -382,26 +382,20 @@ if (malSet is not null)
     var tnM = malRules.First(r => Prop<string>(r, "Name") == "True North (Meikyo)");
     var tnC = malRules.First(r => Prop<string>(r, "Name") == "True North");
     int Ix(string n) => malRules.FindIndex(r => Prop<string>(r, "Name") == n);
-    double After(int ch, double chCd, double meikyoIn) => Eval("tnAfter", new()
-    {
-        ["tnAfter"] = malDefs["tnAfter"].Replace("charges(TrueNorth)", "ch").Replace("chargeCd(TrueNorth)", "chCd"), ["ch"] = $"{ch}", ["chCd"] = $"{chCd}", ["meikyoIn"] = $"{meikyoIn}"
-    });
-    E2E("SAM_Lv100_SlowMAL: True North kept for Meikyo (optTnForMeikyo, on): Meikyo's before Senei, a combo's only if the next Meikyo keeps its charge(s)",
-        malDefs["optTnForMeikyo"] == "1" && Prop<uint>(tnM, "ActionId") == 7546 && Prop<bool>(tnM, "Weave") && Prop<string>(tnM, "WhenSource").Contains("meikyo &&")
-        && Prop<string>(tnC, "WhenSource").Contains("tnComboOk") && !Prop<string>(tnC, "WhenSource").Contains("meikyo &&")
-        && Ix("True North (Meikyo)") < Ix("Senei") && Ix("True North (Meikyo)") > Ix("Spare Meikyo (6th-minute reset)")
-        && malDefs["tnNeed"] == "if(charges(MeikyoShisui) >= 2 && raidBurstDue, 2, 1)" && malDefs["tnComboOk"] == "!optTnForMeikyo || tnAfter >= tnNeed"
-        // 2 charges: one used now leaves 1, and 2 again if the Meikyo is 45 s away; 1 charge recharging in 10 s: 0 before it
-        && After(2, 0, 20) == 1 && After(2, 0, 50) == 2 && After(1, 10, 5) == 0 && After(1, 10, 12) == 1 && After(1, 10, 56) == 2,
-        $"{After(2, 0, 20)} {After(1, 10, 5)} {After(1, 10, 12)}");
-    // 2026-11-26 (user: "Account for the Meikyo held at the end of p1"): while p1Ending holds Meikyo, the next is Phase 2's
-    // (median 208.2 s over 216 pulls), so at 190 s a combo may spend the last charge if it is back within 18 s.
-    double MIn(int p1, double ct) => Eval("meikyoIn", new()
-    {
-        ["meikyoIn"] = malDefs["meikyoIn"].Replace("charges(MeikyoShisui)", "mch").Replace("chargeCd(MeikyoShisui)", "mcd").Replace("combatTime", "ct"),
-        ["meikyo"] = "0", ["p1Ending"] = $"{p1}", ["ct"] = $"{ct}", ["mch"] = "1", ["mcd"] = "0",
-        ["banaLeft"] = "0", ["banaIfNow"] = "10", ["gcd"] = "2.14", ["raidBurstDue"] = "0", ["raidDeadline"] = "99"
-    });
+    // 2026-12-28 (user: "remove the rule to save True North charges for Meikyo and instead use them when Gekko or Kasha would
+    // be executed out of position. Refer to NIN_ST.json"): the reserve (optTnForMeikyo, tnNeed, tnAfter, tnComboOk, meikyoIn)
+    // is gone; both True North rules go by wrongSide, with any charge. Replay over 48 pulls: Gekko / Kasha missed 442 -> 449
+    // (in combos 377 -> 192, under Meikyo 65 -> 257), True North 13.5 -> 14.9 per 10 min, potency -0.1%.
+    E2E("SAM_Lv100_SlowMAL: True North when Gekko or Kasha is next and out of position (optTrueNorth, on), any charge, no reserve for Meikyo; Meikyo's before Senei",
+        malDefs["optTrueNorth"] == "1"
+        && new[] { "optTnForMeikyo", "tnNeed", "tnAfter", "tnComboOk", "meikyoIn" }.All(d => !malDefs.ContainsKey(d))
+        && malDefs["gekkoNext"] == "if(meikyo, meikyoGekkoNext, combo(Jinpu))" && malDefs["kashaNext"] == "if(meikyo, meikyoKashaNext, combo(Shifu))"
+        && malDefs["wrongSide"] == "needsPositionals && (gekkoNext && !rear || kashaNext && !flank)"
+        && Prop<uint>(tnM, "ActionId") == 7546 && Prop<bool>(tnM, "Weave") && Prop<string>(tnM, "WhenSource") == "optTrueNorth && meikyo && wrongSide && !buff(TrueNorth)"
+        && Prop<uint>(tnC, "ActionId") == 7546 && Prop<bool>(tnC, "Weave") && Prop<string>(tnC, "WhenSource") == "optTrueNorth && !meikyo && wrongSide && !buff(TrueNorth)"
+        && Prop<string>(malRules.First(r => Prop<string>(r, "Name") == "Pre-pull True North"), "WhenSource").StartsWith("optTrueNorth && !inCombat")
+        && Ix("True North (Meikyo)") < Ix("Senei") && Ix("True North (Meikyo)") > Ix("Spare Meikyo") && Ix("True North") > Ix("Shinten"),
+        malDefs["wrongSide"]);
     // 2026-11-27 (user: "fix the samurai rotation at the beginning of p3, it's using Meikyo charges on kasha and gekko when I
     // already have the sen"): Meikyo's finishers only for a missing Sen (not for Fugetsu/Fuka with the Sen held); Midare /
     // Tendo at 3 Sen under Meikyo with the buffs down; Higanbana under Meikyo with Fugetsu once the Tendo is spent.
@@ -412,10 +406,6 @@ if (malSet is not null)
         && MSrc("Midare / Tendo Setsugekka").Contains("(buffsUp || meikyo)") && MSrc("Higanbana").Contains("(buffsUp || meikyo && !tendo && buff(Fugetsu))")
         // and no second Meikyo right after one at a phase's start (back-to-back Meikyos are the 6th-minute reset's)
         && MSrc("Meikyo after downtime").EndsWith("&& chargeForRaid && !recentBurst"));
-    E2E("SAM_Lv100_SlowMAL: during the end-of-Phase-1 Meikyo hold the True North reserve counts to Phase 2's Meikyo (208 s)",
-        malDefs["meikyoIn"].Contains("if(p1Ending, max(0, 208 - combatTime)") && Math.Abs(MIn(1, 190) - 18) < 1e-6 && MIn(1, 210) == 0 && MIn(0, 190) == 0
-        && After(1, 15, MIn(1, 190)) == 1 && After(1, 25, MIn(1, 190)) == 0,
-        $"{MIn(1, 190)} {MIn(0, 190)}");
     // 2026-12-13 (user: an audit against the five top FFLogs Samurai of Dancing Mad, "compare against my logs", "Fix it";
     // scripts/sam_compare.py). A target that leaves on a timer (Phase 2's enrage check 44 s after Light of Judgment #3,
     // Phase 4's end 5 s into Ultima Upsurge #2, the kill): Ogi and Kaeshi Namikiri, Zanshin and a held Kaeshi go at once

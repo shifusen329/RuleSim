@@ -581,7 +581,7 @@ internal static class SamCommands
                           $"logged (same geometry) hit {rs.Sum(r => r.Act.PosHit)} + TN {rs.Sum(r => r.Act.PosTn)}, missed {rs.Sum(r => r.Act.PosMiss)}");
         Console.WriteLine($"   Sen already held when a finisher granted it: under Meikyo {rs.Sum(r => r.X.Sim.SenWastedMeikyo)}, in a combo {rs.Sum(r => r.X.Sim.SenWastedCombo)}");
         Console.WriteLine($"   Meikyo stacks spent on a combo starter (Gyofu): {rs.Sum(r => r.X.Sim.MeikyoOnStarter)}" + (rs.Sum(r => r.X.Sim.MeikyoOnStarter) > 0 ? "  by rule: " + string.Join("; ", rs.SelectMany(r => r.X.Sim.MeikyoStarterAt).GroupBy(x => x.Rule).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}")) : ""));
-        // Split by Meikyo (2026-11-26: the True North reserve for Meikyo, SAM_Lv100_SlowMAL optTnForMeikyo).
+        // Split by Meikyo (2026-11-26: the True North reserve for Meikyo, SAM_Lv100_SlowMAL optTnForMeikyo; removed 2026-12-28).
         foreach (var (label, mk) in new[] { ("under Meikyo", true), ("in a combo", false) })
         {
             var q = pos.Where(p => p.Meikyo == mk).ToList();

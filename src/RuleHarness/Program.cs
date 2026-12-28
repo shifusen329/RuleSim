@@ -1829,7 +1829,7 @@ E2E("GNB examples embedded", new[] { "GNB_ST", "GNB_AoE", "DMU_Mit_GNB" }.All(n 
     // 2026-11-19: Sage's optTankShieldSting (0-3) in SGE_ST_DPS.json and its mirror in DMU_Mit_SGE.json. 49 since 2026-11-27:
     // the Astrologian's optOpenerCardDelay (s) in AST_ST_DPS.json and AST_AoE_DPS.json. 50 since 2026-11-29: DNC_ST.json's optFeatherWindow (s), now 0 by default.
     // 53 since 2026-12-13: NIN_ST.json's optDokumoriHoldHp, optKunaiHoldHp and optHoldKamaitachi (s).
-    E2E("value options at 0 or 1 are \"number\" (a text field in the settings, not a checkbox)", unmarked.Count == 0 && marked == 58,   // 58 with the Astrologian optInvulnLead and optTankRecoverHp in two files (2026-12-23); 54 with SAM_Lv100_SlowMAL's optMeikyoMoveWait (2026-12-21)
+    E2E("value options at 0 or 1 are \"number\" (a text field in the settings, not a checkbox)", unmarked.Count == 0 && marked == 60,   // 60 with the White Mage optTopUpHurt and optTopUpOneHp (2026-12-28); 58 with the Astrologian optInvulnLead and optTankRecoverHp in two files (2026-12-23); 54 with SAM_Lv100_SlowMAL's optMeikyoMoveWait (2026-12-21)
        
         $"{marked} marked; {string.Join(", ", unmarked)}");
 
@@ -2780,6 +2780,30 @@ E2E("AST examples embedded", new[] { "AST_ST_DPS", "AST_AoE_DPS", "AST_ST_Heal",
             && pl["hyperdrive"].StartsWith("castsSeen(LightOfJudgment) == 1 &&"));
     }
     E2E("DMU_Mit_WHM: the Hyperdrive #1 option is gone (always on)", !AstDefines("DMU_Mit_WHM.json").ContainsKey("optHyperdrive1Benison"));
+    // 2026-12-28 (user: "audit the WHM pulls and fucking fix the issue with everyone dying"; scripts/party_death_audit.py).
+    // The lines of 2026-10-28 (Rapture at 5 under 60%, Medica III at 5 under 40%) kept the party alive, not full: Spell-in-Waiting's
+    // 4-and-4 hits never tripped them, a Dancer on 68% took the next hit (72%) and the pull wiped. In Dancing Mad the party is now
+    // healed up between hits (3 DPS or healers under 85%), and one left low is healed alone; DPS and healers only (nonTankHp,
+    // nonTankBelow, the nontank target: a lower tank hid her from the heal target).
+    {
+        var rs = AstRules("WHM_ST_DPS.json"); var df = AstDefines("WHM_ST_DPS.json");
+        int At(string name) => rs.FindIndex(r => Prop<string>(r, "Name") == name);
+        E2E("WHM_ST_DPS: Dancing Mad top-up (3 DPS or healers under 85%: Rapture, else Medica III; one under 80%: Solace, Tetragrammaton, Cure II), ahead of the damage GCDs",
+            df["optTopUpHp"] == "85" && df["optTopUpHurt"] == "3" && df["optTopUpOneHp"] == "80"
+            && df["topUp"] == "planZone && inCombat && optTopUpHurt > 0 && nonTankBelow(optTopUpHp) >= min(optTopUpHurt, partyAlive) && !eqHold"
+            && df["topUpDeep"] == "nonTankBelow(optTopUpHp - 20) >= min(optTopUpHurt, partyAlive)"
+            && df["topUpOne"] == "planZone && inCombat && optTopUpOneHp > 0 && !topUp && nonTankHp < optTopUpOneHp && !eqHold"
+            && When(rs, "Afflatus Rapture (Dancing Mad: the party isn't full)") == "topUp && topUpLily && blood < 3"
+            && When(rs, "Medica III (Dancing Mad: the party isn't full, no Lily)") == "topUp && !(topUpLily && blood < 3) && (!moving || buff(Swiftcast)) && (!partyRegen || topUpDeep)"
+            && new[] { "Afflatus Solace (Dancing Mad: a DPS or healer left low)", "Tetragrammaton (Dancing Mad: a DPS or healer left low, no Lily)", "Cure II (Dancing Mad: a DPS or healer left low, nothing cheaper)" }
+                .All(n => Target(rs, n) == "nontank !82 !409 !810 !1836" && When(rs, n).Contains("topUpOne"))
+            && At("Afflatus Misery (Blood Lily full, the party needs the Lilies)") < At("Afflatus Rapture (Dancing Mad: the party isn't full)")
+            && At("Cure II (Dancing Mad: a DPS or healer left low, nothing cheaper)") < At("Glare IV") && At("Afflatus Rapture (Dancing Mad: the party isn't full)") > At("Cure II on a tank in danger (nothing cheaper left)")
+            // outside Dancing Mad the old lines stand
+            && df["optRaptureHp"] == "60" && df["optRaptureHurt"] == "5" && df["optMedicaHp"] == "40" && df["optMedicaHurt"] == "5",
+            df["topUp"]);
+        E2E("nontank target kind", RuleTargets.TryParseKind("nontank", out var ntKind) && ntKind == RuleTarget.NonTank && RuleTargets.Names.Contains("nontank"));
+    }
     // 2026-12-18 (user: "Do the same for assylum and liturgy of the bell for WHM"): Asylum and the Bell where you stand (0, the
     // default: what the files did), on your target (1, `enemy`) or midway to it (2, `midway`); each variant is the base rule's
     // condition behind its option value, sits right before the base rule, and falls back to you with no enemy targeted.

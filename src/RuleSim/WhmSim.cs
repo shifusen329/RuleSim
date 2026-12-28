@@ -242,6 +242,7 @@ internal sealed class WhmSim : IRuleRuntime
                 RuleTarget.Tank => Lowest(Others(World.IsTank)),
                 RuleTarget.Healer => Lowest(Others(World.IsHealer)),
                 RuleTarget.Dps => Lowest(Others(p => !World.IsTank(p) && !World.IsHealer(p))),
+                RuleTarget.NonTank => Lowest(LivingParty().Where(p => !World.IsTank(p))),
                 RuleTarget.TargetsTarget => TT is { } tt && Ok(tt) ? tt : null,
                 RuleTarget.Self => Ok(W.Me) ? W.Me : null,
                 RuleTarget.Raise => W.Party.FirstOrDefault(p => W.Dead(p, T)),
@@ -778,6 +779,8 @@ internal sealed class WhmSim : IRuleRuntime
         F("partyBeyond", [ParamKind.Number], 1, a => { var y = a[0].Value!; return () => LivingParty(false).Count(p => p.Id != W.Me.Id && AllyDist(p) > y() + 0.5); });
         Val("partyInCombat", () => B(T >= 0));
         Val("tankHp", () => LivingParty().Where(World.IsTank).Select(p => Hp(p)).DefaultIfEmpty(100).Min());
+        Val("nonTankHp", () => LivingParty().Where(p => !World.IsTank(p)).Select(p => Hp(p)).DefaultIfEmpty(100).Min());
+        F("nonTankBelow", [ParamKind.Number], 1, a => { var n = a[0].Value!; return () => LivingParty().Count(p => !World.IsTank(p) && Hp(p) <= n()); });
         F("tankHas", St, 1, a => { var id = a[0].Id; return () => B(LivingParty(false).Any(p => World.IsTank(p) && HasAny(p, id))); });
         Val("healHp", () => HealTarget is { } h ? Hp(h) : 100);
         Val("healHpShielded", () => HealTarget is { } h ? Hp(h) : 100);

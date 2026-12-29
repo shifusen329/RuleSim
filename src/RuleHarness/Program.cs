@@ -1829,7 +1829,7 @@ E2E("GNB examples embedded", new[] { "GNB_ST", "GNB_AoE", "DMU_Mit_GNB" }.All(n 
     // 2026-11-19: Sage's optTankShieldSting (0-3) in SGE_ST_DPS.json and its mirror in DMU_Mit_SGE.json. 49 since 2026-11-27:
     // the Astrologian's optOpenerCardDelay (s) in AST_ST_DPS.json and AST_AoE_DPS.json. 50 since 2026-11-29: DNC_ST.json's optFeatherWindow (s), now 0 by default.
     // 53 since 2026-12-13: NIN_ST.json's optDokumoriHoldHp, optKunaiHoldHp and optHoldKamaitachi (s).
-    E2E("value options at 0 or 1 are \"number\" (a text field in the settings, not a checkbox)", unmarked.Count == 0 && marked == 73,   // 73 with the Dancer optFeatherBurstHold and optTechWait, 71 with optRetainP1Hp in eleven files (2026-12-29); 60 with the White Mage optTopUpHurt and optTopUpOneHp (2026-12-28); 58 with the Astrologian optInvulnLead and optTankRecoverHp in two files (2026-12-23); 54 with SAM_Lv100_SlowMAL's optMeikyoMoveWait (2026-12-21)
+    E2E("value options at 0 or 1 are \"number\" (a text field in the settings, not a checkbox)", unmarked.Count == 0 && marked == 74,   // 74 with the Dancer optEspritOvercap, 73 with the Dancer optFeatherBurstHold and optTechWait, 71 with optRetainP1Hp in eleven files (2026-12-29); 60 with the White Mage optTopUpHurt and optTopUpOneHp (2026-12-28); 58 with the Astrologian optInvulnLead and optTankRecoverHp in two files (2026-12-23); 54 with SAM_Lv100_SlowMAL's optMeikyoMoveWait (2026-12-21)
        
         $"{marked} marked; {string.Join(", ", unmarked)}");
 
@@ -2791,6 +2791,12 @@ E2E("AST examples embedded", new[] { "AST_ST_DPS", "AST_AoE_DPS", "AST_ST_Heal",
             && When(rs, "Fan Dance (feathers)").Contains("feathers > if(optFeatherBurstHold > 0 && techIn < optFeatherBurstHold && !holdTech, 4, if(techIn < featherWindow || featherWindow == 0, optFeatherKeep, 0))")
             && When(rs, "Wait for Technical Step") == "optTechWait > 0 && hasTarget && inCombat && !dancing && !holdTech && !tech2Plan && cd(TechnicalStep) > 0 && cd(TechnicalStep) < optTechWait && (buff(StandardFinish) || cd(StandardStep) > 5)"
             && At("Wait for Technical Step") == At("Technical Step") - 1, When(rs, "Wait for Technical Step"));
+        // "Address the Esprit gauge capping after the 2nd Light of Judgement": from 80 Esprit Saber Dance goes ahead of Tillana,
+        // Finishing Move and Starfall Dance (Dance of the Dawn stays first), and not inside the gauge hold.
+        E2E("DNC_ST: Saber Dance ahead of Tillana, Finishing Move and Starfall Dance from 80 Esprit (optEspritOvercap), after Dance of the Dawn",
+            df["optEspritOvercap"] == "80" && When(rs, "Saber Dance (Esprit would overcap)") == "optEspritOvercap > 0 && esprit >= optEspritOvercap && !retain"
+            && At("Saber Dance (Esprit would overcap)") == At("Tillana") - 1 && At("Dance of the Dawn") < At("Saber Dance (Esprit would overcap)")
+            && At("Saber Dance (Esprit would overcap)") < At("Finishing Move") && At("Saber Dance (Esprit would overcap)") < At("Starfall Dance"));
     }
     // 2026-12-29 (user: "Optimize for retaining any gauge or sen consuming damage abilities for all jobs when Kefka is <15% in
     // P1, <=0.1% in P2 and P4"): every job's single-target file holds its gauge and Sen spenders behind `retain` (Phase 1's Kefka
@@ -2799,7 +2805,7 @@ E2E("AST examples embedded", new[] { "AST_ST_DPS", "AST_AoE_DPS", "AST_ST_Heal",
         const string retainDef = "zone == 1363 && hasTarget && boss && (optRetainP1Hp > 0 && combatTime < 205 && targetHp > 0 && targetHp < optRetainP1Hp || optRetainFloor && combatTime >= 205 && targetHp <= 0.1)";
         var held = new Dictionary<string, string[]>
         {
-            ["DNC_ST.json"] = ["Fan Dance (feathers)", "Dance of the Dawn (expiring)", "Dance of the Dawn", "Saber Dance (burst)", "Saber Dance (Esprit)"],
+            ["DNC_ST.json"] = ["Fan Dance (feathers)", "Dance of the Dawn (expiring)", "Dance of the Dawn", "Saber Dance (burst)", "Saber Dance (Esprit)", "Saber Dance (Esprit would overcap)"],
             ["GNB_ST.json"] = ["Gnashing Fang (standard opener: first in No Mercy)", "Double Down", "Gnashing Fang (in No Mercy)", "Burst Strike (in No Mercy, spare cartridge)", "Gnashing Fang into No Mercy",
                 "Gnashing Fang (both charges up)", "Gnashing Fang (standard opener: after the window)", "Burst Strike before No Mercy", "Burst Strike (stall before the Gnashing Fang window)",
                 "Burst Strike (cartridges full)", "Burst Strike (Bloodfest ending)", "Gnashing Fang (spare charge and cartridge)", "Burst Strike (spare cartridge)"],

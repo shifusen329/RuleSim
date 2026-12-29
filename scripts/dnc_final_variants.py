@@ -44,6 +44,7 @@ def main():
         if not m:
             print(name, 'FAILED:', text[-400:]); continue
         r['pulls'] = int(m.group(1)); r['pot'] = int(m.group(3)); r['contrib'] = int(m.group(5)); r['total_vs_logged'] = float(m.group(7))
+        el = re.search(r'Esprit lost/10m (\d+)', text); r['esprit_lost'] = int(el.group(1)) if el else -1
         for f in re.finditer(r'FINAL (\S+)\s+(\d+) pulls\s+burst: rules\s+(\d+) logged\s+(\d+).*?personal\s+(\d+) /\s+\d+\s+contributed\s+(\d+) /.*?end: rules\s+(\d+) logged\s+(\d+)', text):
             r[f.group(1)] = dict(n=int(f.group(2)), burst=int(f.group(3)), pers=int(f.group(5)), contrib=int(f.group(6)), tail=int(f.group(7)))
         rows[name] = r
@@ -53,14 +54,14 @@ def main():
     phases = sorted({k for r in rows.values() for k in r if k.startswith('P')})
     pct = lambda x, y: f'{100 * (x / y - 1):+5.1f}%' if y else '   n/a'
     print(f"{rows[base]['pulls']} pulls; each variant against '{base}' (damage)")
-    head = f"{'variant':26s} {'whole pull':>10s} {'pot/min':>8s}"
+    head = f"{'variant':26s} {'whole pull':>10s} {'pot/min':>8s} {'Esprit lost/10m':>15s}"
     for ph in phases: head += f"  {ph + ' burst':>9s} {'pers.':>6s} {'contr.':>6s} {'to end':>7s}"
     print(head)
     # whole pull: (1 + total_vs_logged) is total damage over the logged total, the same denominator for every variant
     for name, _ in variants:
         if name not in rows: continue
         r = rows[name]
-        line = f"{name:26s} {pct(1 + r['total_vs_logged'] / 100, 1 + b['total_vs_logged'] / 100):>10s} {r['pot']:8d}"
+        line = f"{name:26s} {pct(1 + r['total_vs_logged'] / 100, 1 + b['total_vs_logged'] / 100):>10s} {r['pot']:8d} {r['esprit_lost']:15d}"
         for ph in phases:
             if ph in r and ph in b:
                 line += f"  {pct(r[ph]['burst'], b[ph]['burst']):>9s} {pct(r[ph]['pers'], b[ph]['pers']):>6s} {pct(r[ph]['contrib'], b[ph]['contrib']):>6s} {pct(r[ph]['tail'], b[ph]['tail']):>7s}"

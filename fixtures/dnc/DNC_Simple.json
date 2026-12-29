@@ -1,0 +1,86 @@
+// RuleSim fixture (2026-12-29): WrathCombo's Dancer "Simple Mode - Single Target" (DNC.cs DNC_ST_SimpleMode with
+// DNC_Helper.cs's conditions) written as Custom Rules, so the Dancer model (src/RuleSim/DncSim.cs) can replay it next to
+// DNC_ST.json (user: "run variations of the ruleset including the Simple Mode - Single Target"). It is not a bundled
+// WrathCombo example.
+//
+//   dotnet RuleSim.dll run <log> dnc --me=HEX --rules=<dir with this file> --select=DNC_Simple.json
+//
+// What the port adds or leaves out:
+//  - The countdown. Simple Mode has none: out of combat it presses Standard Step and its two steps as soon as you
+//    press, and then Technical Step, each finished at once. A player presses it at about 15 s, stops, and presses
+//    again at the pull; that is what the first rules do (Standard Step at 15 s, the finish in the last half second).
+//  - "Returns an action that isn't ready yet" (Technical Step, Standard Step or Finishing Move up to 0.3 s before its
+//    recast ends, Simple Mode's anti-drift) is a Wait here: the button shows the dance and the press does nothing.
+//  - Left out: Shield Samba on Wrath's raidwide detection, Curing Waltz and Second Wind under 40% HP, Head Graze, the
+//    partner swap in combat, content-specific actions. Fan Dance III's "delayed weave" inside Technical Finish is a
+//    plain weave.
+{
+  "name": "Dancer single target (Simple Mode port, RuleSim fixture)",
+  "job": "DNC",
+  "replaces": ["Cascade"],
+
+  "define": {
+    "feathers": "gauge(Feathers)",
+    "esprit": "gauge(Esprit)",
+    "dancing": "buff(StandardStep) || buff(TechnicalStep)",
+    "stepsLeft": "max(0, if(buff(TechnicalStep), 4, if(buff(StandardStep), 2, 0)) - gauge(CompletedSteps))",
+    "enemyNear": "enemies(FinishingMove) > 0",
+    "techUp": "buff(TechnicalFinish)",
+    "flow": "buff(SilkenFlow) || buff(FlourishingFlow)",
+    "symmetry": "buff(SilkenSymmetry) || buff(FlourishingSymmetry)",
+    // WasLastAction / WasLastWeaponskill(TechnicalFinish4): Technical Finish was the last thing pressed (its recast is 1.5 s).
+    "afterTech": "justUsed(TechnicalFinish4, 1.5)",
+    "hpOk": "hasTarget && targetHp > 1",
+    // needToTech, needToFinish, needToStandard (0.3 and 0.1 s: longAlignmentThreshold, shortAlignmentThreshold)
+    "needToTech": "cd(TechnicalStep) < 0.3 && !buff(StandardStep) && cd(StandardStep) > 0 && hpOk",
+    "needToFinish": "buff(FinishingMoveReady) && !buff(LastDanceReady) && (cd(StandardStep) < 0.3 && techUp || !techUp && cd(StandardStep) < 0.1)",
+    "needToStandard": "cd(StandardStep) < 0.3 && !buff(FinishingMoveReady) && (cd(Flourish) < 0.01 || cd(Flourish) > 5) && !techUp"
+  },
+
+  "rules": [
+    // ---- Before the pull (see the header) ----
+    { "name": "Closed Position (before the pull)", "action": "ClosedPosition", "target": "partner", "when": "!inCombat && !buff(ClosedPosition) && !dancing" },
+    { "name": "Standard Step (countdown)", "action": "StandardStep", "when": "!inCombat && countdown > 0 && countdown <= 15 && !dancing && !buff(StandardFinish)" },
+
+    // ---- Dance fills: steps, then the finish at once ----
+    { "name": "Emboite", "action": "Emboite", "when": "stepsLeft > 0 && gauge(NextStep) == id(Emboite)" },
+    { "name": "Entrechat", "action": "Entrechat", "when": "stepsLeft > 0 && gauge(NextStep) == id(Entrechat)" },
+    { "name": "Jete", "action": "Jete", "when": "stepsLeft > 0 && gauge(NextStep) == id(Jete)" },
+    { "name": "Pirouette", "action": "Pirouette", "when": "stepsLeft > 0 && gauge(NextStep) == id(Pirouette)" },
+    { "name": "Standard Finish", "action": "StandardStep", "hook": true, "when": "buff(StandardStep) && stepsLeft == 0 && (inCombat || countdown <= 0.5)" },
+    { "name": "Technical Finish", "action": "TechnicalStep", "hook": true, "when": "buff(TechnicalStep) && stepsLeft == 0" },
+    { "name": "Wait for the pull", "action": "Wait", "when": "!inCombat" },
+
+    // ---- Weaves ----
+    { "name": "Devilment", "action": "Devilment", "weave": true, "when": "cd(Devilment) < 0.05 && (techUp || afterTech)" },
+    { "name": "Flourish", "action": "Flourish", "weave": true,
+      "when": "!afterTech && cd(Devilment) > 0 && (cd(Devilment) > 50 || buff(Devilment) && buffTime(Devilment) < 19) && !buff(ThreeFoldFanDance) && !buff(FourFoldFanDance) && !buff(FlourishingSymmetry) && !buff(FlourishingFlow) && !buff(FinishingMoveReady) && (combatTime < 20 && techUp || combatTime > 20)" },
+    { "name": "Fan Dance III", "action": "FanDance3", "weave": true, "when": "buff(ThreeFoldFanDance) && !afterTech" },
+    { "name": "Fan Dance IV", "action": "FanDance4", "weave": true, "when": "buff(FourFoldFanDance) && !afterTech" },
+    { "name": "Fan Dance (target under 10%)", "action": "FanDance1", "weave": true, "when": "!afterTech && feathers > 0 && hasTarget && targetHp <= 10" },
+    { "name": "Fan Dance (Technical Finish)", "action": "FanDance1", "weave": true, "when": "!afterTech && feathers > 0 && techUp" },
+    { "name": "Fan Dance (four feathers and a Silken proc)", "action": "FanDance1", "weave": true, "when": "!afterTech && feathers > 3 && (buff(SilkenSymmetry) || buff(SilkenFlow))" },
+
+    // ---- GCDs ----
+    { "name": "Technical Step (0.3 s early: the press waits)", "action": "Wait", "when": "needToTech && !buff(FlourishingFinish) && cd(TechnicalStep) > 0" },
+    { "name": "Technical Step", "action": "TechnicalStep", "when": "needToTech && !buff(FlourishingFinish)" },
+    { "name": "Last Dance", "action": "LastDance",
+      "when": "buff(LastDanceReady) && (techUp && esprit < 95 || !(cd(TechnicalStep) > 0 && cd(TechnicalStep) < 20 && buffTime(LastDanceReady) > cd(TechnicalStep) + 4) || buffTime(LastDanceReady) < 4)" },
+    { "name": "Finishing Move (early: the press waits)", "action": "Wait", "when": "hpOk && needToFinish && enemyNear && cd(StandardStep) > 0" },
+    { "name": "Finishing Move", "action": "FinishingMove", "when": "hpOk && needToFinish && enemyNear" },
+    { "name": "Standard Step (0.3 s early: the press waits)", "action": "Wait", "when": "hpOk && needToStandard && cd(StandardStep) > 0" },
+    { "name": "Standard Step", "action": "StandardStep", "when": "hpOk && needToStandard" },
+    { "name": "Starfall Dance (running out)", "action": "StarfallDance", "when": "buff(FlourishingStarfall) && buffTime(FlourishingStarfall) < 4" },
+    { "name": "Tillana (running out)", "action": "Tillana", "when": "buff(FlourishingFinish) && buffTime(FlourishingFinish) < gcd * 1.5 && esprit < 100 && enemyNear" },
+    { "name": "Dance of the Dawn", "action": "DanceOfTheDawn", "when": "buff(DanceOfTheDawnReady) && (cd(TechnicalStep) > 5 || cd(TechnicalStep) < 0.01) && esprit >= 50" },
+    { "name": "Saber Dance", "action": "SaberDance", "when": "esprit >= 50 && !buff(DanceOfTheDawnReady)" },
+    { "name": "Dance of the Dawn (in Saber Dance's place)", "action": "DanceOfTheDawn", "when": "esprit >= 50 && buff(DanceOfTheDawnReady)" },
+    { "name": "Starfall Dance", "action": "StarfallDance", "when": "buff(FlourishingStarfall)" },
+    { "name": "Tillana", "action": "Tillana", "when": "buff(FlourishingFinish) && enemyNear" },
+    { "name": "Fountain (combo running out)", "action": "Fountain", "when": "combo(Cascade) && comboTimer > 0 && comboTimer < 2" },
+    { "name": "Fountainfall", "action": "Fountainfall", "when": "flow" },
+    { "name": "Reverse Cascade", "action": "ReverseCascade", "when": "symmetry" },
+    { "name": "Fountain", "action": "Fountain", "when": "combo(Cascade) && comboTimer > 0" },
+    { "name": "Cascade", "action": "Cascade" }
+  ]
+}

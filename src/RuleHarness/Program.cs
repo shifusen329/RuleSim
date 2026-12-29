@@ -909,8 +909,8 @@ E2E("RDM examples embedded", new[] { "RDM_ST", "RDM_AoE" }.All(n => wrath.GetMan
         bool Spare(int carts, double nmCd, int barrel, double combat = 60, int zone = 1122, int cMM = 0, double sMM = 999, int cUE = 0, int cFs = 0, double fFs = 0) =>
             Eval(Sub(gd["spareCart"]), Env(carts, nmCd, barrel, combat, zone, cMM, sMM, cUE, cFs, fFs)) == 1;
         // Which spare spender goes: "GF" (the Gnashing Fang rule), "BS" (Burst Strike) or "" (none).
-        var gfWhen = Sub(Prop<string>(gst[Index(gst, "Gnashing Fang (spare charge and cartridge)")], "WhenSource")).Replace(" && hasTarget && inMelee", "");
-        var bsWhen = Sub(Prop<string>(gst[Index(gst, "Burst Strike (spare cartridge)")], "WhenSource")).Replace(" && hasTarget && inMelee", "");
+        var gfWhen = Sub(Prop<string>(gst[Index(gst, "Gnashing Fang (spare charge and cartridge)")], "WhenSource")).Replace(" && !retain", "").Replace(" && hasTarget && inMelee", "");   // the Dancing Mad gauge hold (2026-12-29) is checked on its own
+        var bsWhen = Sub(Prop<string>(gst[Index(gst, "Burst Strike (spare cartridge)")], "WhenSource")).Replace(" && !retain", "").Replace(" && hasTarget && inMelee", "");   // the Dancing Mad gauge hold (2026-12-29) is checked on its own
         string Pick(int carts, double nmCd, int gfCh, double gfCd)
         {
             var env = Env(carts, nmCd, 3, gfCh: gfCh, gfCd: gfCd); env["gfHeld"] = Sub(gd["gfHeld"]);
@@ -929,7 +929,7 @@ E2E("RDM examples embedded", new[] { "RDM_ST", "RDM_AoE" }.All(n => wrath.GetMan
             && !Spare(2, 50, 3, 380, 1363, 3, 200, 1, 1, 150)   // Phase 2 end: 42.5 s to the setup, 42.5 s of it the 6:22-7:08 gap: keep
             && Index(gst, "Gnashing Fang (spare charge and cartridge)") == Index(gst, "Burst Strike (Bloodfest ending)") + 1
             && Index(gst, "Burst Strike (spare cartridge)") == Index(gst, "Gnashing Fang (spare charge and cartridge)") + 1
-            && Prop<string>(gst[Index(gst, "Burst Strike (spare cartridge)")], "WhenSource") == "spareCart && step == 0 && gfHeld && hasTarget && inMelee");
+            && Prop<string>(gst[Index(gst, "Burst Strike (spare cartridge)")], "WhenSource") == "spareCart && step == 0 && gfHeld && hasTarget && inMelee && !retain");
         // The spare cartridge goes on Gnashing Fang when a charge is spare too, on Burst Strike when Gnashing Fang is on cooldown
         // or held for No Mercy (user, 2026-11-23).
         E2E("GNB_ST: a spare cartridge goes on Gnashing Fang when its charge is spare, else (on cooldown or held for No Mercy) Burst Strike",
@@ -1325,7 +1325,7 @@ E2E("RPR examples embedded", new[] { "RPR_ST", "RPR_AoE", "DMU_Mit_RPR" }.All(n 
     // Kazematoi leaves a choice; True North only when the finisher is the next weaponskill; a broken pre-pull mudra is cast
     // out as Rabbit Medium while there is time to make the Suiton again; defensives never between a mudra and its Ninjutsu.
     E2E("NIN_ST: the finisher follows the positional with 1 to 3 Kazematoi; True North waits for the finisher",
-        stDefs["aeolianNext"] == "kaze >= 1 && (kaze >= 4 || dying || if(posFree, aeolianBurst, rear))" && stDefs["posFree"].Contains("rear == flank") && stDefs["posFree"].Contains("buff(TrueNorth)")
+        stDefs["aeolianNext"] == "!retain && kaze >= 1 && (kaze >= 4 || dying || if(posFree, aeolianBurst, rear))" && stDefs["posFree"].Contains("rear == flank") && stDefs["posFree"].Contains("buff(TrueNorth)")
         && Prop<string>(R(st, "True North"), "WhenSource") == "optTrueNorth && hasTarget && finisherNext && wrongSide && !buff(TrueNorth)"
         && stDefs["finisherNext"].Contains("combo(GustSlash)") && stDefs["finisherNext"].Contains("raiju == 0") && stDefs["finisherNext"].Contains("!kassStart") && stDefs["finisherNext"].Contains("!kunaiThisWeave")
         && Prop<string>(R(st, "Raiton: Ten"), "WhenSource").EndsWith("raitonStart") && Prop<string>(R(st, "Suiton: Ten"), "WhenSource").EndsWith("suitonStart")
@@ -1392,7 +1392,7 @@ E2E("RPR examples embedded", new[] { "RPR_ST", "RPR_AoE", "DMU_Mit_RPR" }.All(n 
     E2E("NIN_ST: the end of Phase 1 carries Bunshin, Ninki and Phantom Kamaitachi only; no burst-window cooldown is moved (optP1Carry)",
         stDefs["optP1Carry"] == "1" && stDefs["p1Last"] == "dmu && castsSeen(MysteryMagic) == 3 && sinceCast(MysteryMagic) < 19"
         && stDefs["p1Carry"] == "optP1Carry && p1Last && hasTarget && targetHp > 0 && targetHp < p1Need + p1Rate * p1LeaveIn" && stDefs["p1Need"] == "15"
-        && Prop<string>(R(st, "Bunshin"), "WhenSource").EndsWith("&& !p1Carry") && stDefs["ninkiCap"].StartsWith("if(p1Carry, 95,") && stDefs["pkNow"].Contains("!inMelee || !p1Carry && (")
+        && Prop<string>(R(st, "Bunshin"), "WhenSource").EndsWith("&& !p1Carry && !retain") && stDefs["ninkiCap"].StartsWith("if(p1Carry, 95,") && stDefs["pkNow"].Contains("!inMelee || !p1Carry && (")
         && new[] { "Kunai's Bane", "Dokumori", "Kassatsu", "Ten Chi Jin", "Meisui", "Tenri Jindo", "Dream Within a Dream" }.All(n => !Prop<string>(R(st, n), "WhenSource").Contains("p1Carry"))
         && st.All(r => !Prop<string>(r, "Name").Contains("kept for Phase 2") && !Prop<string>(r, "Name").StartsWith("Hyosho Ranryu for the return"))
         && stDefs["dying"].EndsWith("&& !p1Last"), stDefs["p1Carry"]);
@@ -1829,7 +1829,7 @@ E2E("GNB examples embedded", new[] { "GNB_ST", "GNB_AoE", "DMU_Mit_GNB" }.All(n 
     // 2026-11-19: Sage's optTankShieldSting (0-3) in SGE_ST_DPS.json and its mirror in DMU_Mit_SGE.json. 49 since 2026-11-27:
     // the Astrologian's optOpenerCardDelay (s) in AST_ST_DPS.json and AST_AoE_DPS.json. 50 since 2026-11-29: DNC_ST.json's optFeatherWindow (s), now 0 by default.
     // 53 since 2026-12-13: NIN_ST.json's optDokumoriHoldHp, optKunaiHoldHp and optHoldKamaitachi (s).
-    E2E("value options at 0 or 1 are \"number\" (a text field in the settings, not a checkbox)", unmarked.Count == 0 && marked == 60,   // 60 with the White Mage optTopUpHurt and optTopUpOneHp (2026-12-28); 58 with the Astrologian optInvulnLead and optTankRecoverHp in two files (2026-12-23); 54 with SAM_Lv100_SlowMAL's optMeikyoMoveWait (2026-12-21)
+    E2E("value options at 0 or 1 are \"number\" (a text field in the settings, not a checkbox)", unmarked.Count == 0 && marked == 71,   // 71 with optRetainP1Hp in eleven files (2026-12-29); 60 with the White Mage optTopUpHurt and optTopUpOneHp (2026-12-28); 58 with the Astrologian optInvulnLead and optTankRecoverHp in two files (2026-12-23); 54 with SAM_Lv100_SlowMAL's optMeikyoMoveWait (2026-12-21)
        
         $"{marked} marked; {string.Join(", ", unmarked)}");
 
@@ -2312,7 +2312,7 @@ E2E("mouseover target kind", RuleTargets.TryParseKind("mouseover", out var mouse
             && Prop<bool>(stRules.First(r => Prop<string>(r, "Name") == "Fan Dance (feathers)"), "Weave")
             && Ev(dd["dmuOpener"], 1, 0, 0) == 0 && Ev(dd["dmuOpener"], 0, 0, 0) == 1 && Ev(dd["dmuOpener"], 0, 0, 0, 1000) == 0 && dd["dmuOpener"] == "!stdRotation && zone == 1363"
             && dd["flStdBlock"].StartsWith("!stdRotation && ")
-            && Wn("Saber Dance (Esprit)") == "esprit >= espritHold || esprit >= 50 && p2Check" && Wn("Fan Dance (feathers)").Contains("techIn < featherWindow || featherWindow == 0"));
+            && Wn("Saber Dance (Esprit)") == "(esprit >= espritHold || esprit >= 50 && p2Check) && !retain" && Wn("Fan Dance (feathers)").Contains("techIn < featherWindow || featherWindow == 0"));
         // 2026-12-14 (the phase-change audit on the five top kills): in Dancing Mad's two long absences Flourish goes 4 s
         // before the boss is back, else Standard Step from 6 s before; Phase 2's kill check takes Esprit from 50 and every
         // feather in its last 12 s. Flourish is not held before a leave (tried: its recast then misses the next bursts).
@@ -2332,7 +2332,7 @@ E2E("mouseover target kind", RuleTargets.TryParseKind("mouseover", out var mouse
             }));
         E2E("DNC_ST: Phase 2's kill check takes the last Esprit and feathers; Flourish isn't held for a leave",
             dd["p2Check"] == "zone == 1363 && castsSeen(LightOfJudgment) == 3 && sinceCast(LightOfJudgment) > 32.8 && sinceCast(LightOfJudgment) < 44.8"
-            && Wn("Fan Dance (feathers)").EndsWith("|| techUp || p2Check)") && !Wn("Flourish").Contains("leave"));
+            && Wn("Fan Dance (feathers)").EndsWith("|| techUp || p2Check) && !retain") && !Wn("Flourish").Contains("leave"));
         E2E("DNC_ST: standard rotation Tillana: straight away under 50 Esprit as the burst starts, else at 30 or less",
             Ev(dd["tillanaNow"], 1, 40, 18.5) == 1 && Ev(dd["tillanaNow"], 1, 60, 18.5) == 0 && Ev(dd["tillanaNow"], 1, 40, 12) == 0
             && Ev(dd["tillanaNow"], 1, 30, 12) == 1 && Ev(dd["tillanaNow"], 0, 50, 12) == 1 && Ev(dd["tillanaNow"], 0, 60, 18.5) == 0
@@ -2780,6 +2780,44 @@ E2E("AST examples embedded", new[] { "AST_ST_DPS", "AST_AoE_DPS", "AST_ST_Heal",
             && pl["hyperdrive"].StartsWith("castsSeen(LightOfJudgment) == 1 &&"));
     }
     E2E("DMU_Mit_WHM: the Hyperdrive #1 option is gone (always on)", !AstDefines("DMU_Mit_WHM.json").ContainsKey("optHyperdrive1Benison"));
+    // 2026-12-29 (user: "Optimize for retaining any gauge or sen consuming damage abilities for all jobs when Kefka is <15% in
+    // P1, <=0.1% in P2 and P4"): every job's single-target file holds its gauge and Sen spenders behind `retain` (Phase 1's Kefka
+    // under optRetainP1Hp %, or a Dancing Mad boss at 0.1% or less after Phase 1). Paladin has no damage gauge.
+    {
+        const string retainDef = "zone == 1363 && hasTarget && boss && (optRetainP1Hp > 0 && combatTime < 205 && targetHp > 0 && targetHp < optRetainP1Hp || optRetainFloor && combatTime >= 205 && targetHp <= 0.1)";
+        var held = new Dictionary<string, string[]>
+        {
+            ["DNC_ST.json"] = ["Fan Dance (feathers)", "Dance of the Dawn (expiring)", "Dance of the Dawn", "Saber Dance (burst)", "Saber Dance (Esprit)"],
+            ["GNB_ST.json"] = ["Gnashing Fang (standard opener: first in No Mercy)", "Double Down", "Gnashing Fang (in No Mercy)", "Burst Strike (in No Mercy, spare cartridge)", "Gnashing Fang into No Mercy",
+                "Gnashing Fang (both charges up)", "Gnashing Fang (standard opener: after the window)", "Burst Strike before No Mercy", "Burst Strike (stall before the Gnashing Fang window)",
+                "Burst Strike (cartridges full)", "Burst Strike (Bloodfest ending)", "Gnashing Fang (spare charge and cartridge)", "Burst Strike (spare cartridge)"],
+            ["NIN_ST.json"] = ["Bunshin", "Hellfrog / Deathfrog Medium (two enemies)", "Bhavacakra / Zesho Meppo (Kunai's Bane)", "Bhavacakra (Ninki would overcap)", "Zesho Meppo (Higi running out)"],
+            ["RDM_ST.json"] = ["Enchanted Riposte (start the combo)"],
+            ["RPR_ST.json"] = ["Gluttony", "Blood Stalk / Unveiled Gibbet / Unveiled Gallows", "Enshroud"],
+            ["SAM_Lv100_SlowMAL.json"] = ["Senei", "Zanshin", "Shoha", "Shinten", "Midare / Tendo Setsugekka", "Higanbana", "Higanbana (realign)"],
+            ["WAR_ST.json"] = ["Inner Chaos", "Fell Cleave (gauge would overcap)", "Fell Cleave (raid buffs)"],
+            ["WHM_ST_DPS.json"] = ["Afflatus Misery"],
+            ["SGE_ST_DPS.json"] = ["Toxikon (moving)", "Toxikon before a dodge (DMU)", "Toxikon (just stopped, a second step would cancel a cast)", "Toxikon (Addersting capped)"],
+            ["AST_ST_DPS.json"] = ["Play I (The Balance or The Spear) in Divination", "Lord of Crowns"],
+            ["AST_AoE_DPS.json"] = ["Play I (The Balance or The Spear) in Divination", "Lord of Crowns"],
+        };
+        var bad = new List<string>();
+        foreach (var (hf, names) in held)
+        {
+            var rs = AstRules(hf); var df = AstDefines(hf);
+            if (!df.TryGetValue("retain", out var rd) || rd != retainDef || df.GetValueOrDefault("optRetainP1Hp") != "15" || df.GetValueOrDefault("optRetainFloor") != "1") bad.Add($"{hf}: retain define");
+            foreach (var n in names)
+            {
+                var w = When(rs, n);
+                if (!(w.EndsWith("&& !retain") || w.EndsWith("&& (host || !retain)") || w.EndsWith("&& (!retain || drawSoon)"))) bad.Add($"{hf}: {n}");
+            }
+            // nothing else in the file is held: only the listed rules (and NIN's aeolianNext) name it
+            var others = rs.Where(r => Prop<string>(r, "WhenSource").Contains("retain") && !names.Contains(Prop<string>(r, "Name"))).Select(r => Prop<string>(r, "Name")).ToList();
+            if (others.Count > 0) bad.Add($"{hf}: also {string.Join(", ", others)}");
+        }
+        E2E("Dancing Mad gauge hold (retain): every job's gauge and Sen spenders wait under 15% in Phase 1 and at 0.1% after it, and nothing else does",
+            bad.Count == 0 && AstDefines("NIN_ST.json")["aeolianNext"].StartsWith("!retain && ") && !AstDefines("PLD_ST.json").ContainsKey("retain"), string.Join("; ", bad));
+    }
     // 2026-12-28 (user: "audit the WHM pulls and fucking fix the issue with everyone dying"; scripts/party_death_audit.py).
     // The lines of 2026-10-28 (Rapture at 5 under 60%, Medica III at 5 under 40%) kept the party alive, not full: Spell-in-Waiting's
     // 4-and-4 hits never tripped them, a Dancer on 68% took the next hit (72%) and the pull wiped. In Dancing Mad the party is now
@@ -2847,7 +2885,7 @@ E2E("AST examples embedded", new[] { "AST_ST_DPS", "AST_AoE_DPS", "AST_ST_Heal",
         var play = Prop<string>(AR(AstRules(f), "Play I (The Balance or The Spear) in Divination"), "WhenSource");
         E2E($"{f}: the opener's Play I card 2 s after Divination (optOpenerCardDelay, cardWait), only in the first 30 s",
             d["optOpenerCardDelay"] == "2" && d["cardWait"] == "optOpenerCardDelay > 0 && combatTime < 30 && justUsed(Divination, optOpenerCardDelay)"
-            && play.EndsWith("&& (divUp || !learned(Divination)) && !cardWait"), play);
+            && play.EndsWith("&& (divUp || !learned(Divination)) && !cardWait && (!retain || drawSoon)"), play);
     }
     foreach (var f in new[] { "AST_ST_DPS.json", "AST_AoE_DPS.json", "AST_ST_Heal.json", "AST_AoE_Heal.json" })
     {

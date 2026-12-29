@@ -112,7 +112,12 @@ internal static class DncCommands
 
     public sealed record Outcome(string Key, string Name, uint Id, double ActiveMin, double SimPot, double RealPot, double SimContrib, double RealContrib,
         double K, double SimGcds, int RealGcds, double SimExpired, int RealExpired, double FeathersLost, double EspritLost, string Phase, Dictionary<string, double> Fires,
-        double RaidPct, double SimSamba, double RealSamba, double SimBarrier, double RealBarrier, double FdBurst = 0, double FdAll = 0, double Bursts = 0);
+        double RaidPct, double SimSamba, double RealSamba, double SimBarrier, double RealBarrier, double FdBurst = 0, double FdAll = 0, double Bursts = 0)
+    {
+        /// <summary> --final: each completed phase's last 2-minute burst, in damage: the burst window and from it to the phase's end, rules and logged. </summary>
+        public List<Final> Finals { get; init; } = [];
+    }
+    public sealed record Final(string Phase, int WindowStart, double SimWin, double RealWin, double SimTail, double RealTail, double SimWinPersonal, double RealWinPersonal, string SimBurst = "", string RealBurst = "");
 
     // ---------------------------------------------------------------- scoring shared by sim and real
 
@@ -151,9 +156,14 @@ internal static class DncCommands
         }
         public double RealWindows(uint actor, uint status, double bonus) =>
             RealBy.TryGetValue((actor, status), out var w) ? Windows(actor, w, status, bonus) : 0;
+        /// <summary> The same inside [from, to) only (--final). </summary>
+        public double RealWindows(uint actor, uint status, double bonus, int from, int to) =>
+            RealBy.TryGetValue((actor, status), out var w) ? Windows(actor, Clip(w, from, to), status, bonus) : 0;
+        public static List<(int S, int E)> Clip(IEnumerable<(int S, int E)> windows, int from, int to) =>
+            windows.Select(x => (S: Math.Max(x.S, from), E: Math.Min(x.E, to))).Where(x => x.E > x.S).ToList();
     }
 
-    private static (double Pot, double Dmg, int Gcds) ActualPersonal(World w, int end = int.MaxValue)
+    private static (double Pot, double Dmg, int Gcds) ActualPersonal(World w, int end = int.MaxValue, int from = 0)
     {
         var me = w.Me;
         bool Own(uint st, int t) => w.R.Statuses.Any(s => s.Target.Id == me.Id && s.StatusId == st && s.Active(t));
@@ -162,7 +172,7 @@ internal static class DncCommands
         var dvI = w.R.Statuses.Where(s => s.Target.Id == me.Id && s.StatusId == DS.Devilment).ToList();
         double pot = 0, dmg = 0; var gcds = 0;
         var gcdNames = DncSim.Defs.Values.Where(d => d.Kind == AKind.Gcd).Select(d => d.Name).ToHashSet();
-        foreach (var a in w.R.Actions.Where(a => a.Source.Id == me.Id && a.T >= 0 && a.T < end && a.ActionId is not (33215 or 33216 or 33217 or 33218)))
+        foreach (var a in w.R.Actions.Where(a => a.Source.Id == me.Id && a.T >= 0 && a.T >= from && a.T < end && a.ActionId is not (33215 or 33216 or 33217 or 33218)))
         {
             if (gcdNames.Contains(a.Name) && !w.Dead(me, a.T)) gcds++;
             if (!Score.Potency.TryGetValue(a.Name, out var p)) continue;
@@ -223,6 +233,28 @@ internal static class DncCommands
         var fires = new Dictionary<string, double>();
         double simSamba = 0, simBarrier = 0;
         var rws = w.Raidwides.Where(x => x.T >= 0 && x.T < end && !w.Dead(w.Me, x.T)).ToList();
+        // --final (2026-12-29, user: "optimize on the final 2min burst of each phase"): for every phase the pull finished (the
+        // next one started, or the kill), the last party raid window that begins in it (two buffs or more: others' 2-minute
+        // buffs on the Dancer, the same clock for every variant). Scored in damage, personal (potency x the Dancer's own damage
+        // per potency) plus contributed, over the burst (5 s before the window opens to 25 s after, cut at the phase's end)
+        // and from there to the phase's end (what the phase's last burst and its leftovers are worth before the boss goes).
+        var finalSpans = new List<(string Phase, int Ws, int WinEnd, int PhaseEnd)>();
+        if (A.Contains("--final"))
+        {
+            var phases = r.Phases.Where(p => !p.IsSegment).OrderBy(p => p.StartMs).ToList();
+            List<(int Start, int End, int Max)> wins;
+                lock (DumpLock) wins = SamCommands.RaidWindows(w, end).Where(x => x.Max >= 2).ToList();   // SamSim.TargetAt keeps a shared cache
+            for (var i = 0; i < phases.Count; i++)
+            {
+                var done = i + 1 < phases.Count || s.Outcome == PullOutcome.Clear;
+                var pe = i + 1 < phases.Count ? phases[i + 1].StartMs : end;
+                if (!done || pe > end) continue;
+                var last = wins.Where(x => x.Start >= Math.Max(0, phases[i].StartMs) && x.Start < pe - 5000).Select(x => (int?)x.Start).LastOrDefault();
+                if (last is { } ws) finalSpans.Add((phases[i].Name.Split(' ')[0], ws, Math.Min(ws + 25000, pe), pe));
+            }
+        }
+        var finalSim = finalSpans.Select(_ => (Win: 0.0, Tail: 0.0, Pers: 0.0)).ToList();
+        var finalBurst = finalSpans.Select(_ => "").ToList();
         for (var seed = 1; seed <= seeds; seed++)
         {
             var sim = new DncSim(w, gcd, seed * 7919 + s.Ordinal, GcdActions()) { EspritRate = double.Parse(Opt("rate", "0.18")) };
@@ -240,6 +272,22 @@ internal static class DncCommands
             if (sim.PartnerActor is not null)
                 c += contrib.Windows(sim.PartnerActor.Id, sim.DevWindows, DS.Devilment, Score.Dev - 1) + contrib.Windows(sim.PartnerActor.Id, sim.SfWindows, DS.PartnerStandardFinish, 0.05);
             simContrib += c;
+            for (var fi = 0; fi < finalSpans.Count; fi++)
+            {
+                var (_, ws, we, pe) = finalSpans[fi];
+                double Span(int from, int to, out double personal)
+                {
+                    personal = sim.Damage.Where(d => d.T >= from && d.T < to).Sum(d => d.Potency * d.Mult) * k;
+                    var cc = sim.TechWindows.Sum(tw => tw.Who.Sum(p => contrib.Windows(p.Id, Contrib.Clip([(tw.Start, tw.End)], from, to), DS.TechnicalFinish, 0.05)));
+                    if (sim.PartnerActor is not null)
+                        cc += contrib.Windows(sim.PartnerActor.Id, Contrib.Clip(sim.DevWindows, from, to), DS.Devilment, Score.Dev - 1)
+                              + contrib.Windows(sim.PartnerActor.Id, Contrib.Clip(sim.SfWindows, from, to), DS.PartnerStandardFinish, 0.05);
+                    return personal + cc;
+                }
+                var win = Span(ws - 5000, we, out var pers); var tail = Span(ws - 5000, pe, out _);
+                finalSim[fi] = (finalSim[fi].Win + win, finalSim[fi].Tail + tail, finalSim[fi].Pers + pers);
+                if (seed == 1) finalBurst[fi] = string.Join(" ", sim.Log.Where(e => e.T >= ws - 5000 && e.T < we).Select(e => Short(e.What)));
+            }
             simGcds += sim.Gcds; simExp += sim.Expired.Values.Sum(); fl += sim.FeathersLost; el += sim.EspritLost;
             // Feathers (Fan Dance) spent under the sim's own Technical Finish windows, and in all (2026-11-29, optFeatherWindow).
             var fds = sim.Log.Where(e => e.What == "Fan Dance").Select(e => e.T).ToList();
@@ -299,10 +347,35 @@ internal static class DncCommands
             }
         }
         var activeMin = avail / 60000.0;
+        var finals = new List<Final>();
+        for (var fi = 0; fi < finalSpans.Count; fi++)
+        {
+            var (ph, ws, we, pe) = finalSpans[fi];
+            double RealSpan(int from, int to, out double personal)
+            {
+                personal = ActualPersonal(w, to, from).Dmg;
+                var cc = w.Party.Where(p => p.Id != dancer.Id).Sum(p => contrib.RealWindows(p.Id, DS.TechnicalFinish, 0.05, from, to));
+                if (partner is not null)
+                    cc += contrib.RealWindows(partner.Id, DS.Devilment, Score.Dev - 1, from, to) + contrib.RealWindows(partner.Id, DS.PartnerStandardFinish, 0.05, from, to);
+                return personal + cc;
+            }
+            var rw = RealSpan(ws - 5000, we, out var rp); var rt = RealSpan(ws - 5000, pe, out _);
+            var realBurst = string.Join(" ", r.Actions.Where(a => a.Source.Id == dancer.Id && a.T >= ws - 5000 && a.T < we && !World.IsAutoName(a.Name)).Select(a => Short(a.Name)));
+            finals.Add(new Final(ph, ws, finalSim[fi].Win / seeds, rw, finalSim[fi].Tail / seeds, rt, finalSim[fi].Pers / seeds, rp, finalBurst[fi], realBurst));
+        }
         return new Outcome(key, dancer.Name, dancer.Id, activeMin, simPot / seeds, realPot, simContrib / seeds, realContrib, k, simGcds / seeds, realGcds,
             simExp / seeds, RealExpired(w, end), fl / seeds, el / seeds, r.PhaseAt(end - 1), fires,
-            rws.Sum(x => x.AvgPct), simSamba / seeds, realCover.Samba, simBarrier / seeds, realCover.Barrier, fdBurst / seeds, fdAll / seeds, bursts / seeds);
+            rws.Sum(x => x.AvgPct), simSamba / seeds, realCover.Samba, simBarrier / seeds, realCover.Barrier, fdBurst / seeds, fdAll / seeds, bursts / seeds) { Finals = finals };
     }
+
+    private static readonly Dictionary<string, string> ShortNames = new()
+    {
+        ["Technical Step"] = "TS", ["Standard Step"] = "SS", ["Devilment"] = "Dev", ["Flourish"] = "Fl", ["Fan Dance"] = "FD", ["Fan Dance III"] = "FD3", ["Fan Dance IV"] = "FD4",
+        ["Saber Dance"] = "Saber", ["Dance of the Dawn"] = "Dawn", ["Starfall Dance"] = "Starfall", ["Last Dance"] = "LD", ["Finishing Move"] = "FM", ["Tillana"] = "Till",
+        ["Reverse Cascade"] = "RC", ["Fountainfall"] = "FF", ["Fountain"] = "Ftn", ["Cascade"] = "Cas", ["Emboite"] = ".", ["Entrechat"] = ".", ["Jete"] = ".", ["Pirouette"] = ".",
+        ["Quadruple Technical Finish"] = "TF", ["Double Standard Finish"] = "SF", ["Shield Samba"] = "Samba", ["Curing Waltz"] = "Waltz", ["Improvisation"] = "Improv", ["Improvised Finish"] = "ImpFin",
+    };
+    private static string Short(string name) => ShortNames.TryGetValue(name, out var v) ? v : name.Contains("Technical Finish") ? "TF" : name.Contains("Standard Finish") ? "SF" : name;
 
     /// <summary> The countdown the replay gets: the pull's (up to 20 s), or 16 s when the logged Dancer acted before the pull without one detected. </summary>
     private static int StartMs(PullSummary s, World w)
@@ -332,7 +405,7 @@ internal static class DncCommands
             FileIndex idx;
             try { idx = Index(path, registry); } catch (Exception e) { Console.Error.WriteLine($"{path}: {e.Message}"); continue; }
             foreach (var s in idx.Pulls.Where(p => p.ZoneId == 1363 && p.HasDirector && p.EndTicks - p.StartTicks > 15 * TimeSpan.TicksPerSecond
-                                                    && p.Party.Any(x => me is null ? x.Job == DncJob : x.Id == me)))
+                                                    && p.Party.Any(x => me is null ? x.Job == DncJob : x.Id == me && (x.Job == DncJob || A.Contains("--any-job")))))
                 jobs.Add((s, $"{Path.GetFileNameWithoutExtension(path)[^8..]}_{s.Ordinal:D3}"));
         }
         Console.Error.WriteLine($"{jobs.Count} pulls; rules {rulesDir}; set {Opt("set", "-")}; seeds {seeds}");
@@ -343,7 +416,7 @@ internal static class DncCommands
             PullReplay r;
             try { r = PullLoader.Load(job.S, null, registry); } catch { return; }
             var dancers = r.Party.Count > 0 ? r.Party : r.Players.ToList();
-            foreach (var d in dancers.Where(x => me is null ? x.Job == DncJob : x.Id == me))
+            foreach (var d in dancers.Where(x => me is null ? x.Job == DncJob : x.Id == me && (x.Job == DncJob || A.Contains("--any-job"))))
             {
                 try { if (One(job.S, d, r, rulesDir, seeds, job.Key) is { } o) results.Add(o); }
                 catch (InvalidOperationException e) { Console.Error.WriteLine(e.Message); Environment.Exit(2); }
@@ -382,6 +455,25 @@ internal static class DncCommands
         Console.WriteLine($"raidwide damage under Shield Samba: sim {100 * R.Sum(o => o.SimSamba) / R.Sum(o => o.RaidPct):0.0}% real {100 * R.Sum(o => o.RealSamba) / R.Sum(o => o.RaidPct):0.0}%; first hit on an Improvised Finish barrier: sim {R.Sum(o => o.SimBarrier):0} real {R.Sum(o => o.RealBarrier):0} (% HP summed)");
         foreach (var ph in R.GroupBy(o => o.Phase.Split(' ')[0]).OrderBy(g => g.Key))
             Console.WriteLine($"   pulls ending in {ph.Key}: Samba sim {100 * ph.Sum(o => o.SimSamba) / Math.Max(1, ph.Sum(o => o.RaidPct)):0.0}% real {100 * ph.Sum(o => o.RealSamba) / Math.Max(1, ph.Sum(o => o.RaidPct)):0.0}%; barrier sim {ph.Sum(o => o.SimBarrier):0} real {ph.Sum(o => o.RealBarrier):0}");
+        if (A.Contains("--final"))
+        {
+            Console.WriteLine("final 2-minute burst of each finished phase (damage; burst = 5 s before the party's window opens to 25 s after; tail = from there to the phase's end):");
+            foreach (var ph in R.SelectMany(o => o.Finals).GroupBy(f => f.Phase).OrderBy(g => g.Key))
+            {
+                double sw = ph.Sum(f => f.SimWin), rw = ph.Sum(f => f.RealWin), st2 = ph.Sum(f => f.SimTail), rt2 = ph.Sum(f => f.RealTail), sp2 = ph.Sum(f => f.SimWinPersonal), rp2 = ph.Sum(f => f.RealWinPersonal);
+                var n = ph.Count();
+                Console.WriteLine($"   FINAL {ph.Key,-3} {n,3} pulls  burst: rules {sw / n,9:0} logged {rw / n,9:0} ({100 * (sw / Math.Max(1, rw) - 1),+6:0.0}%)  personal {sp2 / n,9:0} / {rp2 / n,9:0}  contributed {(sw - sp2) / n,8:0} / {(rw - rp2) / n,8:0}   " +
+                                  $"to the phase's end: rules {st2 / n,9:0} logged {rt2 / n,9:0} ({100 * (st2 / Math.Max(1, rt2) - 1),+6:0.0}%)   window opens {ph.Average(f => f.WindowStart) / 1000:0.0} s");
+            }
+            if (A.Contains("--detail"))
+                foreach (var o in R)
+                    foreach (var f in o.Finals)
+                    {
+                        Console.WriteLine($"   {o.Key} {f.Phase} window {f.WindowStart / 60000}:{f.WindowStart % 60000 / 1000.0:00.0}  burst rules {f.SimWin:0} logged {f.RealWin:0}  tail rules {f.SimTail:0} logged {f.RealTail:0}");
+                        Console.WriteLine($"      rules : {f.SimBurst}");
+                        Console.WriteLine($"      logged: {f.RealBurst}");
+                    }
+        }
         if (A.Contains("--fires"))
             foreach (var kv in R.SelectMany(o => o.Fires).GroupBy(kv => kv.Key).Select(g => (g.Key, N: g.Sum(x => x.Value))).OrderByDescending(x => x.N))
                 Console.WriteLine($"  {kv.N,9:0} {kv.Key}");

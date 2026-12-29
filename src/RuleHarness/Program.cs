@@ -1829,7 +1829,7 @@ E2E("GNB examples embedded", new[] { "GNB_ST", "GNB_AoE", "DMU_Mit_GNB" }.All(n 
     // 2026-11-19: Sage's optTankShieldSting (0-3) in SGE_ST_DPS.json and its mirror in DMU_Mit_SGE.json. 49 since 2026-11-27:
     // the Astrologian's optOpenerCardDelay (s) in AST_ST_DPS.json and AST_AoE_DPS.json. 50 since 2026-11-29: DNC_ST.json's optFeatherWindow (s), now 0 by default.
     // 53 since 2026-12-13: NIN_ST.json's optDokumoriHoldHp, optKunaiHoldHp and optHoldKamaitachi (s).
-    E2E("value options at 0 or 1 are \"number\" (a text field in the settings, not a checkbox)", unmarked.Count == 0 && marked == 71,   // 71 with optRetainP1Hp in eleven files (2026-12-29); 60 with the White Mage optTopUpHurt and optTopUpOneHp (2026-12-28); 58 with the Astrologian optInvulnLead and optTankRecoverHp in two files (2026-12-23); 54 with SAM_Lv100_SlowMAL's optMeikyoMoveWait (2026-12-21)
+    E2E("value options at 0 or 1 are \"number\" (a text field in the settings, not a checkbox)", unmarked.Count == 0 && marked == 73,   // 73 with the Dancer optFeatherBurstHold and optTechWait, 71 with optRetainP1Hp in eleven files (2026-12-29); 60 with the White Mage optTopUpHurt and optTopUpOneHp (2026-12-28); 58 with the Astrologian optInvulnLead and optTankRecoverHp in two files (2026-12-23); 54 with SAM_Lv100_SlowMAL's optMeikyoMoveWait (2026-12-21)
        
         $"{marked} marked; {string.Join(", ", unmarked)}");
 
@@ -2780,6 +2780,18 @@ E2E("AST examples embedded", new[] { "AST_ST_DPS", "AST_AoE_DPS", "AST_ST_Heal",
             && pl["hyperdrive"].StartsWith("castsSeen(LightOfJudgment) == 1 &&"));
     }
     E2E("DMU_Mit_WHM: the Hyperdrive #1 option is gone (always on)", !AstDefines("DMU_Mit_WHM.json").ContainsKey("optHyperdrive1Benison"));
+    // 2026-12-29 (user: "audit the DNC pulls and run variations of the ruleset including the Simple Mode - Single Target to
+    // optimize on the final 2min burst of each phase"; `run dnc --final`, scripts/dnc_final_variants.py): the two variants that
+    // raised every phase's last burst without costing the pull.
+    {
+        var rs = AstRules("DNC_ST.json"); var df = AstDefines("DNC_ST.json");
+        int At(string name) => rs.FindIndex(r => Prop<string>(r, "Name") == name);
+        E2E("DNC_ST: no feather spent in the last 20 s before Technical Step (optFeatherBurstHold), and a wait of up to 0.6 s for Technical Step (optTechWait)",
+            df["optFeatherBurstHold"] == "20" && df["optTechWait"] == "0.6"
+            && When(rs, "Fan Dance (feathers)").Contains("feathers > if(optFeatherBurstHold > 0 && techIn < optFeatherBurstHold && !holdTech, 4, if(techIn < featherWindow || featherWindow == 0, optFeatherKeep, 0))")
+            && When(rs, "Wait for Technical Step") == "optTechWait > 0 && hasTarget && inCombat && !dancing && !holdTech && !tech2Plan && cd(TechnicalStep) > 0 && cd(TechnicalStep) < optTechWait && (buff(StandardFinish) || cd(StandardStep) > 5)"
+            && At("Wait for Technical Step") == At("Technical Step") - 1, When(rs, "Wait for Technical Step"));
+    }
     // 2026-12-29 (user: "Optimize for retaining any gauge or sen consuming damage abilities for all jobs when Kefka is <15% in
     // P1, <=0.1% in P2 and P4"): every job's single-target file holds its gauge and Sen spenders behind `retain` (Phase 1's Kefka
     // under optRetainP1Hp %, or a Dancing Mad boss at 0.1% or less after Phase 1). Paladin has no damage gauge.

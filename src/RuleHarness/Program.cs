@@ -2809,7 +2809,7 @@ E2E("AST examples embedded", new[] { "AST_ST_DPS", "AST_AoE_DPS", "AST_ST_Heal",
             foreach (var n in names)
             {
                 var w = When(rs, n);
-                if (!(w.EndsWith("&& !retain") || w.EndsWith("&& (host || !retain)") || w.EndsWith("&& (!retain || drawSoon)"))) bad.Add($"{hf}: {n}");
+                if (!(w.EndsWith("&& !retain") || w.EndsWith("&& (host || !retain)") || w.EndsWith("&& (!retain || drawSoon)") || w.EndsWith("&& (!retain || partyLowestHp <= 85)"))) bad.Add($"{hf}: {n}");
             }
             // nothing else in the file is held: only the listed rules (and NIN's aeolianNext) name it
             var others = rs.Where(r => Prop<string>(r, "WhenSource").Contains("retain") && !names.Contains(Prop<string>(r, "Name"))).Select(r => Prop<string>(r, "Name")).ToList();

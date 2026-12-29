@@ -166,6 +166,7 @@ internal static class WhmCommands
             sim.Press(files);
         }
         sim.Finish();
+        RetainReport.Add("WHM", w, r.EndMs, sim.Damage.Select(d => (d.T, d.Src, d.Potency * d.Mult)));
         return new Result(s, w, sim, describe, r.EndMs);
     }
 

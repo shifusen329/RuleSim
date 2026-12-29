@@ -268,6 +268,7 @@ internal static class DncCommands
                 sim.Advance(next - sim.T);
             }
             simPot += sim.Damage.Sum(d => d.Potency * d.Mult);
+            RetainReport.Add("DNC", w, end, sim.Damage.Select(d => (d.T, d.Name, d.Potency * d.Mult)));
             var c = sim.TechWindows.Sum(tw => tw.Who.Sum(p => contrib.Windows(p.Id, [(tw.Start, tw.End)], DS.TechnicalFinish, 0.05)));
             if (sim.PartnerActor is not null)
                 c += contrib.Windows(sim.PartnerActor.Id, sim.DevWindows, DS.Devilment, Score.Dev - 1) + contrib.Windows(sim.PartnerActor.Id, sim.SfWindows, DS.PartnerStandardFinish, 0.05);

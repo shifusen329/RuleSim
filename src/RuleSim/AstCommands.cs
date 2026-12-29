@@ -203,6 +203,7 @@ internal static class AstCommands
             sim.Press(files);
         }
         sim.Finish();
+        RetainReport.Add("AST", w, r.EndMs, sim.Damage.Select(d => (d.T, d.Src, d.Potency * d.Mult)));
         return new Result(s, w, sim, describe, r.EndMs, pre, eqm);
     }
 

@@ -191,6 +191,7 @@ internal static class SamCommands
             sim.Advance(20);
             sim.Press(files);
         }
+        RetainReport.Add("SAM", w, r.EndMs, sim.Damage.Select(d => (d.T, d.Src, d.Potency * d.Mult * d.Crit)));
         return new Result(s, w, sim, describe, r.EndMs);
     }
 

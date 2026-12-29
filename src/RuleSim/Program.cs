@@ -226,6 +226,7 @@ switch (cmd)
             var (sim, w, activeMs) = Simulate(s);
             var a = ActualOf(w);
             done.Add((s, sim, w, a));
+            RetainReport.Add("SGE", w, w.R.EndMs, sim.Damage.Select(d => (d.T, d.Src, d.Potency * d.Mult)));
             var cal = Metrics.CalibrationSample(w); calRaw += cal.Raw; calPot += cal.Pot;
             minMp = Math.Min(minMp, sim.MinMp);
             var mins = activeMs / 60000.0;

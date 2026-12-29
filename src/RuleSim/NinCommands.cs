@@ -129,6 +129,8 @@ internal static class NinCommands
         int NinkiWasted, int KazematoiWasted, int RaijuLost, int MudrasBroken, int TcjBroken, int BunshinLeft, double MudraCapS, int PosMissed, int Positionals,
         int Unmodelled, double ActiveMin, double BusyMin, double OutOfMeleeMin, Dictionary<string, double> PotBy, Dictionary<string, int> NoHit, int Rabbits, int QueuedFired, (int Actual, int ToEdge, int ToCentre) Aoe);
 
+    private static NinSim Reported(NinSim sim, World w) { RetainReport.Add("NIN", w, Math.Min(w.R.EndMs, sim.T), sim.Damage.Select(d => (d.T, d.Name, d.Potency * d.Mult))); return sim; }
+
     private static NinRun Summarize(NinSim sim, World w) => new(
         sim.Damage.Sum(d => d.Potency * d.Mult), sim.Damage.Where(d => d.InKunai).Sum(d => d.Potency * d.Mult), sim.Gcds, new(sim.Uses), new(sim.UsesInKunai), new(sim.RuleFires),
         new(sim.Expired), new(sim.Violations),
@@ -162,7 +164,7 @@ internal static class NinCommands
             if (next <= sim.T) break;
             sim.Advance(next - sim.T);
         }
-        return (Summarize(sim, w), sim);
+        return (Summarize(Reported(sim, w), w), sim);
     }
 
     private static (NinRun Run, NinSim Sim) Logged(World w, PullReplay r, int gcd, string path)

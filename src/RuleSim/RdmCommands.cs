@@ -195,6 +195,7 @@ internal static class RdmCommands
         var doi = w.CastStarts("Definition of Insanity").OrderBy(x => x).ToList();
         if (doi.Count > 0 && doi[0] < end)
             p3 = sim.Damage.Where(d => d.T >= doi[0]).Sum(d => d.Potency * d.Mult);
+        RetainReport.Add("RDM", w, end, sim.Damage.Select(d => (d.T, d.Name, d.Potency * d.Mult)));
         return new SimRun(sim.Damage.Sum(d => d.Potency * d.Mult), sim.Damage.Where(d => d.T < 30000).Sum(d => d.Potency * d.Mult), sim.Gcds,
             sim.Uses.GetValueOrDefault("Acceleration"), sim.Uses.GetValueOrDefault("Grand Impact"), sim.Cancelled, sim.Expired.Values.Sum(),
             sim.RuleFires.ToDictionary(kv => kv.Key, kv => (double)kv.Value), first, probes, p2, p3);

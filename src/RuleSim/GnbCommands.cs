@@ -158,6 +158,7 @@ internal static class GnbCommands
             if (next <= sim.T) break;
             sim.Advance(next - sim.T);
         }
+        RetainReport.Add("GNB", w, end, sim.Damage.Select(d => (d.T, d.Name, d.Potency * d.Mult)));
         return new SimRun(sim.Damage.Sum(d => d.Potency * d.Mult), sim.Gcds, sim.CartsMade, sim.CartsSpent, sim.SpentInNoMercy, sim.SpentOutside, sim.CartsWasted,
             sim.CartsVanished, sim.CartsLostToDeath + sim.Carts, sim.MsAt2Outside / 1000.0, new(sim.Uses),
             sim.RuleFires.ToDictionary(kv => kv.Key, kv => (double)kv.Value), sim.Unmodelled);

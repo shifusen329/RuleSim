@@ -1,5 +1,6 @@
 #!/bin/bash
-# The Astrologian rules through the Earthquake model (AstEqModel, `run --eq`) on a set of pulls, one line per Earthquake.
+# The Astrologian rules (EQ_JOB=whm: the White Mage's) through the Earthquake model (AstEqModel, `run --eq`) on a set of
+# pulls, one line per Earthquake.
 #
 #   ast_eq_runs.sh <out dir> <rules dir> <actor id> [--set=a=b,...] -- <log>=<pulls> [<log>=<pulls> ...]
 #
@@ -18,7 +19,7 @@ dll="$here/../src/RuleSim/bin/Release/net10.0/RuleSim.dll"
 mkdir -p "$out"; rm -f "$out"/*.txt
 one() {
   log="$1"; p="$2"; tag="$(basename "$log" .log | sed 's/.*_//')_$p"
-  SIM_AUTOS=1 dotnet "$dll" run "$log" "$p" --job=ast --me="$me" --rules="$rules" --eq --eq-log --eq-verbose "${extra[@]}" > "$out/$tag.txt" 2>&1
+  SIM_AUTOS=1 dotnet "$dll" run "$log" "$p" --job="${EQ_JOB:-ast}" --me="$me" --rules="$rules" --eq --eq-log --eq-verbose "${extra[@]}" > "$out/$tag.txt" 2>&1
 }
 # One process per log first: it builds the log's index cache, which parallel runs would fight over.
 for spec in "$@"; do dotnet "$dll" pulls "${spec%=*}" ast --me="$me" > /dev/null 2>&1; done

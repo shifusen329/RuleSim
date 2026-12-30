@@ -159,13 +159,44 @@ internal static class WhmCommands
             cfm = m;
             sim.HpView = (p, t) => m.CfPct(p, t);
         }
+        // --eq[=pulse %] (2026-12-30): Phase 3's Earthquake simulated by the Astrologian's model (AstEqModel): the White Mage
+        // rules as the pure healer, healing the party up from 1 HP and the Accretions off themselves.
+        AstEqModel? eqm = null;
+        if (A.FirstOrDefault(a => a == "--eq" || a.StartsWith("--eq=")) is { } eqArg && hpPerPot > 0)
+        {
+            eqm = AstEqModel.TryCreate(w, null, hpPerPot, eqArg.Length > 5 ? double.Parse(eqArg[5..], System.Globalization.CultureInfo.InvariantCulture) : 35);
+            if (eqm is { } em)
+            {
+                em.Verbose = A.Contains("--eq-verbose");
+                em.OthersRemove = A.Contains("--eq-others");
+                sim.NoShields = t => em.Active(t);
+                var pure = w.Party.FirstOrDefault(p => p.Id != w.Me.Id && (int)p.Job is 24 or 33);
+                if (pure is not null) sim.Body = t => em.Active(t) ? pure : null;
+                var inner = sim.HpView;
+                sim.HpView = (p, t) => em.Pct(p, t) ?? (inner is null ? w.HpPct(p, t) : inner(p, t));
+                sim.StatusView = em.Status;
+                sim.LostView = em.LastLost;
+            }
+        }
+        var healsSeen = 0;
         while (sim.T < r.EndMs)
         {
             sim.Advance(20);
+            if (eqm is not null)
+            {
+                eqm.AdvanceTo(sim.T);
+                // The rules' heals as the replay made them (potency, the heal multipliers in), handed to the model.
+                for (; healsSeen < sim.Heals.Count; healsSeen++) { var h = sim.Heals[healsSeen]; eqm.RulesHeal(h.T, h.Target, h.Potency, h.Src, ""); }
+            }
             if (cfm is not null && sim.T >= 0) cfm.AdvanceTo(sim.T);
             sim.Press(files);
         }
         sim.Finish();
+        if (eqm is { } done)
+        {
+            Console.WriteLine($"   EARTHQUAKE {Path.GetFileNameWithoutExtension(s.FilePath)[^8..]}#{s.Ordinal} (cast at {SageSim.F(done.EqMs)}): {done.Verdict}; off at {string.Join(", ", done.Off.Select(o => $"+{o.OffAt:0.0} ({o.Role})"))}; pulses {done.Pulses}, Crusts broken {done.CrustBreaks}, deaths {done.Deaths}, lowest left by a pulse {done.LowestAfterPulse:0}%{(done.StandInHolds ? "  [stand-in holds an Accretion]" : "")}");
+            if (A.Contains("--eq-log") || done.Verdict != "ok") foreach (var l in done.Log) Console.WriteLine($"        {l}");
+        }
         RetainReport.Add("WHM", w, r.EndMs, sim.Damage.Select(d => (d.T, d.Src, d.Potency * d.Mult)));
         return new Result(s, w, sim, describe, r.EndMs);
     }

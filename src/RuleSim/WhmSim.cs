@@ -158,9 +158,15 @@ internal sealed class WhmSim : IRuleRuntime
     public int Stacks(Actor a, uint status) => st.TryGetValue((a.Id, status), out var s) && s.Expire > T ? s.Stacks : 0;
     private void Give(Actor a, uint status, int ms, int stacks = 0) => st[(a.Id, status)] = new SimStatus { Expire = T + ms, Stacks = stacks };
     private void Drop(Actor a, uint status) => st.Remove((a.Id, status));
-    public bool HasAny(Actor a, uint status) => Has(a, status) || DotOn(a, status) || W.OthersHave(a, status, T);
+    // Hooks for the Earthquake model (AstEqModel, 2026-12-30: the White Mage plan through the same model as the Astrologian's):
+    // its Accretion, Crust and vulnerability, when one last came off, no logged shields, and where the rules stand.
+    public Func<Actor, uint, int, bool?>? StatusView;
+    public Func<uint, int, int?>? LostView;
+    public Func<int, bool>? NoShields;
+    public Func<int, Actor?>? Body;
+    public bool HasAny(Actor a, uint status) => StatusView?.Invoke(a, status, T) is { } v ? v : Has(a, status) || DotOn(a, status) || W.OthersHave(a, status, T);
     private bool DotOn(Actor a, uint status) => status == WS.Dia && dots.TryGetValue(a.Id, out var d) && d.Expire > T;
-    public bool Shielded(Actor a) => WS.OtherShields.Any(s => W.OthersHave(a, s, T));
+    public bool Shielded(Actor a) => NoShields?.Invoke(T) != true && WS.OtherShields.Any(s => W.OthersHave(a, s, T));
 
     public bool PoMUp => Has(WS.PoM);
     public int RecastMs => PoMUp ? (int)Math.Round(GcdMs * 0.8) : GcdMs;
@@ -170,7 +176,7 @@ internal sealed class WhmSim : IRuleRuntime
     /// <summary> Party mitigations' reach at each press: (time, action, party members in its radius, living, rule). </summary>
     public readonly List<(int T, string What, int Reached, int Alive, string Rule)> ReachLog = [];
     public double Dist(Actor? t) => t is null ? 99 : W.Dist(W.Me, t, T);
-    private double AllyDist(Actor p) => System.Numerics.Vector2.Distance(W.Pos(p, T), W.Pos(W.Me, T));
+    private double AllyDist(Actor p) => System.Numerics.Vector2.Distance(W.Pos(p, T), W.Pos(Body?.Invoke(T) ?? W.Me, T));
 
     public IEnumerable<Actor> LivingParty(bool inRange = true) =>
         W.Party.Where(p => !W.Dead(p, T) && (!inRange || p.Id == W.Me.Id || AllyDist(p) <= 30));
@@ -778,7 +784,7 @@ internal sealed class WhmSim : IRuleRuntime
         Val("partyAlive", () => LivingParty(false).Count());
         Val("partyDead", () => W.Party.Count(p => W.Dead(p, T)));
         F("partyWith", St, 1, a => { var id = a[0].Id; return () => { var l = LivingParty(false).ToList(); return l.Count == 0 ? 0 : 100.0 * l.Count(p => HasAny(p, id)) / l.Count; }; });
-        F("partyLost", St, 1, a => { var id = a[0].Id; return () => { var e = W.LastLost(W.Party, id, T); return e < 0 ? 999 : (T - e) / 1000.0; }; });
+        F("partyLost", St, 1, a => { var id = a[0].Id; return () => { var e = LostView?.Invoke(id, T) ?? W.LastLost(W.Party, id, T); return e < 0 ? 999 : (T - e) / 1000.0; }; });
         F("partyBeyond", [ParamKind.Number], 1, a => { var y = a[0].Value!; return () => LivingParty(false).Count(p => p.Id != W.Me.Id && AllyDist(p) > y() + 0.5); });
         Val("partyInCombat", () => B(T >= 0));
         Val("tankHp", () => LivingParty().Where(World.IsTank).Select(p => Hp(p)).DefaultIfEmpty(100).Min());

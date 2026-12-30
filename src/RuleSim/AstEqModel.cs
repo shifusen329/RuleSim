@@ -57,7 +57,7 @@ internal sealed class AstEqModel
     /// <summary> The logged player the rules stand in for holds an Accretion and is no healer: the rules read "the healer's" and "the DPS's" by job, so that pull's order is not the rules'. </summary>
     public bool StandInHolds => holders.Contains(w.Me.Id) && !World.IsHealer(w.Me);
 
-    public static AstEqModel? TryCreate(World w, AstSim sim, double hpPerPot, double pulsePct)
+    public static AstEqModel? TryCreate(World w, AstSim? sim, double hpPerPot, double pulsePct)
     {
         var casts = w.R.Casts.Where(c => c.Name == "Earthquake" && !c.Source.IsPlayer).Select(c => c.StartMs).OrderBy(t => t).ToList();
         if (casts.Count == 0 || hpPerPot <= 0) return null;

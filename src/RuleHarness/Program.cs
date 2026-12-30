@@ -624,18 +624,22 @@ E2E("settings field CustomRuleOptions", wrath.GetType("WrathCombo.Core.Configura
         // it won't take the healer's off while the other holder is nearly full, it heals the party from the hit, and its tank
         // lines are 70 / 60.
         var ast = planFile == "DMU_Mit_AST.json";
+        // 2026-12-30: the Astrologian's and the White Mage's plans both went through the corrected model (the White Mage's as it
+        // was: 7 of 40 clean) and share the reworked gate: two last calls, the nearly full holder first.
+        var whm = planFile == "DMU_Mit_WHM.json";
+        var reworked = ast || whm;
         E2E($"{planFile}: Accretions the healer's first, then the DPS's, one at a time, safe from the pulse",
             first.Count == heals && second.Count == heals
             && first.All(r => r.Contains("\"target\": \"self 1604, healer 1604\"") && r.Contains("\"when\": \"accDoH"))
             && second.All(r => r.Contains("\"target\": \"dps 1604\"") && r.Contains("\"when\": \"accDoO"))
             && plan.Contains("\"accHHp\": \"hpWithRole(healer, 1604)\"") && plan.Contains("\"accOHp\": \"hpWithRole(dps, 1604)\"")
             && plan.Contains("\"accQuiet\": \"partyWith(3372) == 0 && partyLost(1604) >= 3.2 && partyLost(5454) >= 3.2\"")
-            && plan.Contains($"\"accGo\": \"accretion && accQuiet && (accPartySafe && accTanksSafe || {(ast ? "accSoft && accOthersSafe || accLate) && !macroTooLate" : "accLate)")}\"")
+            && plan.Contains($"\"accGo\": \"accretion && accQuiet && (accPartySafe && accTanksSafe || {(ast ? "accSoft && accOthersSafe || accLate) && !macroTooLate" : whm ? "accSoft && accOthersSafe || accLate)" : "accLate)")}\"")
             && plan.Contains("\"accPartySafe\": \"partyBelowShielded(optAccSafeHp, 1604) == 0\"")
-            && plan.Contains($"\"accDoH\": \"{mine}accGo && accHUp && (!accOUp || accLate || accOHp > optAccSafeHp{(ast ? " && (accOHp < accFillLine || accHHp >= accFillLine)" : "")})\"")
-            && plan.Contains($"\"accDoO\": \"{mine}accGo && accOUp && {(ast ? "(!accHUp || !accLate && accOHp >= accFillLine && accHHp < accFillLine && accHHp > optAccSafeHp)" : "!accHUp")}\"")
+            && plan.Contains($"\"accDoH\": \"{mine}accGo && accHUp && (!accOUp || accLate || accOHp > optAccSafeHp{(reworked ? " && (accOHp < accFillLine || accHHp >= accFillLine)" : "")})\"")
+            && plan.Contains($"\"accDoO\": \"{mine}accGo && accOUp && {(reworked ? "(!accHUp || !accLate && accOHp >= accFillLine && accHHp < accFillLine && accHHp > optAccSafeHp)" : "!accHUp")}\"")
             && plan.Contains($"\"accTopUp\": \"{(ast ? "(accretion || eqHurt)" : "accretion")} && !accLate && (!accPartySafe || accHUp && accOUp && accOHp <= optAccSafeHp)\"")
-            && plan.Contains($"\"accNoFill\": \"(!accHUp || accHHp < {(ast ? 50 : 65)}) && (!accOUp || accOHp < {(ast ? 50 : 65)})\"")
+            && plan.Contains($"\"accNoFill\": \"(!accHUp || accHHp < {(ast ? 50 : whm ? 60 : 65)}) && (!accOUp || accOHp < {(ast ? 50 : whm ? 60 : 65)})\"")
             && plan.Contains("\"optAccSafeHp\": \"45\"") && plan.Contains($"\"optCrustTankHp\": \"{(ast ? 70 : 60)}\"")
             && plan.Contains($"\"optAccTankHp\": \"{(ast ? 60 : 45)}\"") && plan.Contains("\"accTanksSafe\": \"optAccTankHp <= 0 || tankHp >= optAccTankHp\"")
             && !plan.Contains("optAccFirstLine") && !plan.Contains("1604 3004") && !plan.Contains("1604 3005") && !plan.Contains("accDo1")
@@ -2632,6 +2636,45 @@ E2E("AST examples embedded", new[] { "AST_ST_DPS", "AST_AoE_DPS", "AST_ST_Heal",
             && When(rs, "Earthquake: Swiftcast for the Accretion's heal (Lightspeed is over)") == "(accDoH || accDoO) && moving && !buff(Buffs.Lightspeed) && !buff(Swiftcast)"
             && Ix("Earthquake: Benefic II on the DPS's Accretion") < Ix("Earthquake: Celestial Opposition to finish the last Accretion")
             && Ix("Earthquake: Swiftcast for the Accretion's heal (Lightspeed is over)") < Ix("Earthquake: Essential Dignity on a tank under the Crust line"));
+        // 2026-12-30 (user: "Ensure that the WHM ruleset isn't exposed to your fucked up timing."). The White Mage's Earthquake
+        // keyed on the Accretion status, not on the action's line, but had never been through a model: in the corrected one
+        // it left 7 of 40 clean (14 wipes, 15 Accretions run out). Reworked: 30 (28 with the other healer's logged heals
+        // free to complete a removal). No cast before the drop; Assize and the Lilies to the party first; Benediction on the
+        // first Accretion that is ready; the last holder made ready in the wait; Assize kept, and off while an Accretion is up.
+        {
+            var wd = AstDefines("DMU_Mit_WHM.json"); var wr = AstRules("DMU_Mit_WHM.json"); var ws = AstDefines("WHM_ST_DPS.json"); var wsr = AstRules("WHM_ST_DPS.json");
+            int Wx(string n) => wr.FindIndex(r => Prop<string>(r, "Name") == n);
+            E2E("DMU_Mit_WHM: Earthquake: no cast started before the drop, the party's heals ahead of the tanks' GCD heals, no Lily waiting on the Blood Lily",
+                wd["eqDropSoon"] == "zone == 1363 && castsSeen(Earthquake) == 1 && sinceCast(Earthquake) >= 4.9 && sinceCast(Earthquake) < 7.4 && !accretion"
+                && When(wr, "Earthquake: no new cast before the drop to 1 HP") == "eqDropSoon"
+                && Wx("Earthquake: Assize before an Accretion") < Wx("Earthquake: Afflatus Rapture before an Accretion")
+                && Wx("Earthquake: Afflatus Rapture before an Accretion") < Wx("Earthquake: Afflatus Solace on a tank under the Crust line")
+                && Wx("Earthquake: Medica before an Accretion") < Wx("Earthquake: Afflatus Solace on a tank under the Crust line")
+                && When(wr, "Earthquake: Afflatus Rapture before an Accretion") == "accTopUp && accNoFill && gauge(Lily) >= 1"
+                && wr.Where(r => Prop<string>(r, "Name").StartsWith("Earthquake: ")).All(r => !Prop<string>(r, "WhenSource").Contains("BloodLily"))
+                && Wx("Earthquake: Cure II on a tank under the Crust line (under 50%)") < Wx("Earthquake: Regen on a tank under the Crust line"),
+                wd.GetValueOrDefault("eqDropSoon") ?? "");
+            E2E("DMU_Mit_WHM: Earthquake: Benediction on the first Accretion ready, two last calls, the last holder made ready in the wait",
+                wd["accBene"] == "1" && When(wr, "Earthquake: Benediction on the healer's Accretion") == "accDoH && accBene" && When(wr, "Earthquake: Benediction on the DPS's Accretion") == "accDoO && accBene"
+                && wd["accSoftTank"] == "30" && wd["accSoft"] == "castsSeen(Earthquake) == 1 && sinceCast(Earthquake) >= 14.5 && tankHp >= accSoftTank"
+                && wd["accLate"] == "castsSeen(Earthquake) == 1 && (accretions2 && sinceCast(Earthquake) >= 16.5 || sinceCast(Earthquake) >= 18.5)"
+                && wd["accOthersSafe"] == "nonTankBelow(optAccSafeHp) <= if(accHUp && accHHp <= optAccSafeHp, 1, 0) + if(accOUp && accOHp <= optAccSafeHp, 1, 0)"
+                && wd["accLast"] == "accretion && !accretions2 && !accGo" && wd["accLastHp"] == "min(accHHp, accOHp)"
+                && wd["accLastSoon"] == "accretion && !accretions2 && partyLost(1604) >= 1.9 && partyLost(1604) < 3.2"
+                && Target(wr, "Earthquake: Regen on the last holder ahead of its turn") == "self 1604 !Regen, healer 1604 !Regen, dps 1604 !Regen"
+                && When(wr, "Earthquake: Regen on the last holder ahead of its turn") == "accLast && accLastHp < 75"
+                && When(wr, "Earthquake: Cure II on the last holder ahead of its turn").StartsWith("accLast && accLastHp < 40 && partyWith(3372) == 0")
+                && When(wr, "Earthquake: Swiftcast for the last Accretion's Cure II (no Lily)") == "accretion && !accretions2 && gauge(Lily) == 0 && !buff(Swiftcast)"
+                && When(wr, "Earthquake: no new cast before the last Accretion's turn") == "accLastSoon"
+                && Wx("Earthquake: no new cast before the last Accretion's turn") == wr.Count - 1,
+                wd.GetValueOrDefault("accLate") ?? "");
+            E2E("WHM_ST_DPS: Assize off while an Accretion is up and kept for the drop; a Tetragrammaton charge and every Lily kept from the third Thunder III",
+                ws["eqAssizeKeep"] == "zone == 1363 && (castsSeen(VacuumWave) >= 1 && sinceCast(VacuumWave) >= 15 && castsSeen(Earthquake) == 0 || eqHold)"
+                && When(wsr, "Assize").EndsWith("&& !eqAssizeKeep")
+                && ws["eqKeep"] == "zone == 1363 && (castsSeen(ThunderIII) >= 3 && castsSeen(Earthquake) == 0 || eqHold)"
+                && ws["eqLilyKeep"] == "zone == 1363 && castsSeen(ThunderIII) >= 3 && castsSeen(Earthquake) == 0 && lily < 3",
+                ws.GetValueOrDefault("eqAssizeKeep") ?? "");
+        }
         E2E("DMU_Mit_AST: Earthquake: the Macrocosmos last call (when Microcosmos did not go at the drop), an Essential Dignity charge for each Accretion",
             pl["macroLate"] == "7" && pl["macroBlock"] == "2.1" && pl["accFillLine"] == "85"
             && pl["macroEnding"] == "buff(Buffs.Macrocosmos) && buffTime(Buffs.Macrocosmos) < macroLate"

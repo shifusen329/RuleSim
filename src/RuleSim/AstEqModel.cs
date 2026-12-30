@@ -7,7 +7,7 @@ using RaidReplay.Core.Model;
 ///     here, from Earthquake's hit to 26 s after its cast, the party's HP, the Accretions, the Primordial Crusts and the
 ///     earth crystal's pulses are simulated:
 ///
-///       - the hit (cast +5.0) leaves everyone alive on 1 HP with a Crust; the two logged holders get Accretion at +7.4 for 14 s;
+///       - the drop (cast +7.05, not the action's line at +5.0) leaves everyone alive on 1 HP; the Crusts and the two logged holders' Accretions (14 s) come at +7.33;
 ///       - heals: the rules' own (potency x HP per potency), and every logged heal and heal tick of that window except a pure
 ///         healer's (White Mage, Astrologian: the role the rules are standing in for) at its raw amount, capped at max HP;
 ///       - damage: every logged hit of the window except the logged pulses and the Earthquake itself (boss auto-attacks stay);
@@ -44,14 +44,18 @@ internal sealed class AstEqModel
 
     public readonly double PulsePct;
     /// <summary> The pull's own first and second Accretion pulses (largest hit as % of max HP, a shield's share included), when logged and not a wipe's. </summary>
-    private readonly List<double> loggedPulses = new();
+    private readonly List<(double Pct, double Flat, double TankFlat)> loggedPulses = new();
     private int closeAt = int.MaxValue;
     public bool LogEnded;
     public readonly List<string> Log = new();
     public bool Wipe, Expired;
     public int Deaths, CrustBreaks, Pulses;
+    /// <summary> The lowest HP % any pulse left someone on (100: no pulse). </summary>
+    public double LowestAfterPulse = 100;
     public readonly List<(string Holder, string Role, double OffAt, string By)> Off = new();
     public int EqMs => eq;
+    /// <summary> The logged player the rules stand in for holds an Accretion and is no healer: the rules read "the healer's" and "the DPS's" by job, so that pull's order is not the rules'. </summary>
+    public bool StandInHolds => holders.Contains(w.Me.Id) && !World.IsHealer(w.Me);
 
     public static AstEqModel? TryCreate(World w, AstSim sim, double hpPerPot, double pulsePct)
     {
@@ -62,12 +66,16 @@ internal sealed class AstEqModel
     }
 
     private readonly HashSet<uint> holders = new();
-    private readonly List<(int T, double Pct)> pulseSeen = new();
+    private readonly List<(int T, double Pct, double Flat, double TankFlat)> pulseSeen = new();
 
     private AstEqModel(World w, double hpPerPot, double pulsePct, int eq)
     {
         this.w = w; this.hpPerPot = hpPerPot; PulsePct = pulsePct; this.eq = eq;
-        hitAt = eq + 5000; accAt = eq + 7400; accEnd = accAt + 14000; end = eq + 26000;
+        // 2026-12-30: the party's HP drops 7.05 s after the cast starts, with the Accretions (+7.33), not at the action's own
+        // line (+4.96): every one of the 36 Earthquakes of Dec 24-30 reads 1 HP from +7.02 to +7.08. Until then the party is at
+        // its logged HP (full). The model had the drop at +5.0, which gave the rules a Helios and 2 s of healing before the
+        // Accretions that no live pull has (it called the Dec 30 13:59 wipe "ok").
+        hitAt = eq + 7050; accAt = eq + 7330; accEnd = accAt + 14000; end = eq + 26000;
         var r = w.R;
         foreach (var p in w.Party.Where(p => p.MaxHp > 0 && !w.Dead(p, hitAt)))
             members[p.Id] = new Member { A = p, Max = p.MaxHp, Hp = p.Hp.At(hitAt - 1, p.MaxHp) };
@@ -83,8 +91,12 @@ internal sealed class AstEqModel
                     // the cast's own hit and the logged pulses: the model makes its own, at the logged pulses' size
                     foreach (var g in a.Hits.Where(x => x.T > accAt && x.T <= end && x.Target.MaxHp > 0 && x.Damage > 0).GroupBy(x => x.T / 400))
                     {
-                        var pct = g.Max(x => 100.0 * x.Damage / x.Target.MaxHp);
-                        if (pct is > 5 and < 45) pulseSeen.Add((g.Min(x => x.T), pct));
+                        var top = g.MaxBy(x => 100.0 * x.Damage / x.Target.MaxHp)!;
+                        var pct = 100.0 * top.Damage / top.Target.MaxHp;
+                        // What the tanks took of it (their mitigation and all): 12-13% of max HP on Dec 30 13:59 against 33-35% on the
+                        // rest; 65% of the others' hit when the log has no tank in it.
+                        var tankTop = g.Where(x => World.IsTank(x.Target)).Select(x => (double)x.Damage).DefaultIfEmpty(0.65 * top.Damage).Max();
+                        if (pct is > 5 and < 45) pulseSeen.Add((g.Min(x => x.T), pct, top.Damage, tankTop));
                     }
                     continue;
                 }
@@ -100,9 +112,17 @@ internal sealed class AstEqModel
         foreach (var tk in r.Ticks.Where(tk => tk.IsHeal && tk.T > hitAt && tk.T <= end && members.ContainsKey(tk.Target.Id) && tk.Amount > 0 && (tk.Source is null || !Pure(tk.Source))))
             events.Add((tk.T, tk.Target.Id, tk.Amount, true, "a logged heal tick"));
         events.Sort((x, y) => x.T != y.T ? x.T.CompareTo(y.T) : x.Heal.CompareTo(y.Heal));
-        loggedPulses.AddRange(pulseSeen.OrderBy(x => x.T).Select(x => x.Pct));
+        loggedPulses.AddRange(pulseSeen.OrderBy(x => x.T).Select(x => (x.Pct, x.Flat, x.TankFlat)));
         LogEnded = r.EndMs < accEnd;
     }
+
+    // Damage the model dealt (the drop to 1 HP, pulses, logged hits), for Macrocosmos's compiled heal: the drop counts
+    // (2026-12-30 13:59: its heal at expiry restored 74% of max HP, half of the drop plus the first pulse, and 200 potency).
+    private readonly List<(int T, uint Target, double Dmg)> taken = new();
+
+    /// <summary> Damage the model dealt to the player from <paramref name="from" /> to <paramref name="to" />; null outside the model. </summary>
+    public double? Taken(Actor p, int from, int to) =>
+        !started || to < hitAt || !members.ContainsKey(p.Id) ? null : taken.Where(x => x.Target == p.Id && x.T >= from && x.T <= to).Sum(x => x.Dmg);
 
     public bool Verbose;
     /// <summary> Logged heals of other players may take an Accretion off (the loose model); off: only the rules' own can. </summary>
@@ -131,8 +151,8 @@ internal sealed class AstEqModel
         if (!started)
         {
             started = true;
-            foreach (var m in members.Values) m.Hp = 1;
-            Say(hitAt, "Earthquake lands: everyone on 1 HP (the Crusts come with the Accretions at +7.4)");
+            foreach (var m in members.Values) { taken.Add((hitAt, m.A.Id, Math.Max(0, m.Hp - 1))); m.Hp = 1; }
+            Say(hitAt, "Earthquake's drop: everyone on 1 HP (the Crusts and Accretions come at +7.3)");
             foreach (var m in members.Values.Where(m => World.IsTank(m.A)))
             {
                 var inv = w.R.Statuses.Where(st => st.Target.Id == m.A.Id && st.StatusId is 82 or 409 or 810 or 811 or 3255 or 1836 && st.EndMs > hitAt && st.StartMs < end).ToList();
@@ -225,6 +245,7 @@ internal sealed class AstEqModel
         // without the Crust being what saves them.
         if (w.OthersHave(m.A, 82, t) || HasOwn(m.A, 82, t)) return;
         if (new uint[] { 409, 1836, 810, 811, 3255 }.Any(st => w.OthersHave(m.A, st, t) || HasOwn(m.A, st, t))) { m.Hp = Math.Max(1, m.Hp - dmg); return; }
+        taken.Add((t, m.A.Id, Math.Min(dmg, Math.Max(0, m.Hp - (m.HasCrust ? 1 : 0)))));
         m.Hp -= dmg;
         if (m.Hp > 0) return;
         if (m.HasCrust)
@@ -252,13 +273,25 @@ internal sealed class AstEqModel
             return;
         }
         // The pull's own pulses by order when it logged them (the largest hit as % of max HP), else PulsePct.
-        var size = Pulses <= loggedPulses.Count ? loggedPulses[Pulses - 1] : loggedPulses.Count > 0 ? Math.Max(PulsePct, loggedPulses.Max()) : PulsePct;
-        Say(t, $"pulse from {why}: {size:0}% of max HP on everyone");
+        // 2026-12-30: the DPS and healers take the logged pulse's largest hit, the tanks what the log's tanks took of it (the
+        // Dec 30 13:59 pulse: 33-35% on the DPS and healers, 12-13% on the tanks). It used to take the same % from the tanks,
+        // which kept the rules on them; in 72 logged removals a Crust broke after 4, whatever the tanks' HP was.
+        var ownDps = members.Values.Where(m => !World.IsTank(m.A)).Select(m => m.Max).DefaultIfEmpty(200000).Max();
+        var fallback = (Pct: PulsePct, Flat: PulsePct / 100.0 * ownDps, TankFlat: 0.65 * PulsePct / 100.0 * ownDps);
+        var logged = Pulses <= loggedPulses.Count ? loggedPulses[Pulses - 1] : loggedPulses.Count > 0 ? loggedPulses.MaxBy(x => x.Pct) : fallback;
+        if (Pulses > loggedPulses.Count && logged.Pct < PulsePct) logged = fallback;
+        var size = logged.Pct; var flat = logged.Flat; var tankFlat = logged.TankFlat;
+        double Dmg(Member m) => World.IsTank(m.A) ? Math.Min(tankFlat, flat) : Math.Min(flat, size / 100.0 * m.Max);
+        Say(t, $"pulse from {why}: {size:0}% of a DPS's max HP ({flat / 1000:0}k) on everyone");
+        // What the pulse leaves: the lowest HP % among those it hit (0: a Crust held them or they died). The margin of the plan.
+        var before = members.Values.Where(m => m.Alive).Select(m => 100.0 * (m.Hp - Dmg(m)) / m.Max).DefaultIfEmpty(100).Min();
+        LowestAfterPulse = Math.Min(LowestAfterPulse, Math.Max(0, before));
         foreach (var m in members.Values.Where(m => m.Alive).ToList())
         {
             m.VulnUntil = t + 1960;
-            Hit(m, t, size / 100.0 * m.Max, "the pulse");
+            Hit(m, t, Dmg(m), "the pulse");
         }
+        Say(t, $"   the pulse leaves the lowest on {Math.Max(0, before):0}%");
     }
 
     private void Say(int t, string s) => Log.Add($"+{(t - eq) / 1000.0,5:0.0}  {s}");

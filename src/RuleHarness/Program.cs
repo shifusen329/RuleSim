@@ -630,12 +630,12 @@ E2E("settings field CustomRuleOptions", wrath.GetType("WrathCombo.Core.Configura
             && second.All(r => r.Contains("\"target\": \"dps 1604\"") && r.Contains("\"when\": \"accDoO"))
             && plan.Contains("\"accHHp\": \"hpWithRole(healer, 1604)\"") && plan.Contains("\"accOHp\": \"hpWithRole(dps, 1604)\"")
             && plan.Contains("\"accQuiet\": \"partyWith(3372) == 0 && partyLost(1604) >= 3.2 && partyLost(5454) >= 3.2\"")
-            && plan.Contains($"\"accGo\": \"accretion && accQuiet && (accPartySafe && accTanksSafe || accLate){(ast ? " && !macroTooLate" : "")}\"")
+            && plan.Contains($"\"accGo\": \"accretion && accQuiet && (accPartySafe && accTanksSafe || {(ast ? "accSoft && accOthersSafe || accLate) && !macroTooLate" : "accLate)")}\"")
             && plan.Contains("\"accPartySafe\": \"partyBelowShielded(optAccSafeHp, 1604) == 0\"")
-            && plan.Contains($"\"accDoH\": \"{mine}accGo && accHUp && (!accOUp || accLate || accOHp > optAccSafeHp{(ast ? " && accOHp < accFillLine" : "")})\"")
-            && plan.Contains($"\"accDoO\": \"{mine}accGo && accOUp && !accHUp\"")
+            && plan.Contains($"\"accDoH\": \"{mine}accGo && accHUp && (!accOUp || accLate || accOHp > optAccSafeHp{(ast ? " && (accOHp < accFillLine || accHHp >= accFillLine)" : "")})\"")
+            && plan.Contains($"\"accDoO\": \"{mine}accGo && accOUp && {(ast ? "(!accHUp || !accLate && accOHp >= accFillLine && accHHp < accFillLine && accHHp > optAccSafeHp)" : "!accHUp")}\"")
             && plan.Contains($"\"accTopUp\": \"{(ast ? "(accretion || eqHurt)" : "accretion")} && !accLate && (!accPartySafe || accHUp && accOUp && accOHp <= optAccSafeHp)\"")
-            && plan.Contains("\"accNoFill\": \"(!accHUp || accHHp < 65) && (!accOUp || accOHp < 65)\"")
+            && plan.Contains($"\"accNoFill\": \"(!accHUp || accHHp < {(ast ? 50 : 65)}) && (!accOUp || accOHp < {(ast ? 50 : 65)})\"")
             && plan.Contains("\"optAccSafeHp\": \"45\"") && plan.Contains($"\"optCrustTankHp\": \"{(ast ? 70 : 60)}\"")
             && plan.Contains($"\"optAccTankHp\": \"{(ast ? 60 : 45)}\"") && plan.Contains("\"accTanksSafe\": \"optAccTankHp <= 0 || tankHp >= optAccTankHp\"")
             && !plan.Contains("optAccFirstLine") && !plan.Contains("1604 3004") && !plan.Contains("1604 3005") && !plan.Contains("accDo1")
@@ -2579,20 +2579,64 @@ E2E("AST examples embedded", new[] { "AST_ST_DPS", "AST_AoE_DPS", "AST_ST_Heal",
             pl["optEqLightspeed"] == "1" && pl["optEqPartyFirst"] == "1" && pl["optAccPrefill"] == "1"
             && When(rs, "Earthquake: Lightspeed (instant heals through the Accretions)") == "eqLs" && Ix("Earthquake: Lightspeed (instant heals through the Accretions)") < Ix("Earthquake: Stellar Detonation before the Accretions")
             && pl["eqLs"].Contains("sinceCast(Earthquake) >= 4.4") && pl["eqLs"].Contains("!buff(Buffs.Lightspeed) && charges(Lightspeed) >= 1")
-            && pl["eqHurt"] == "zone == 1363 && castsSeen(Earthquake) == 1 && sinceCast(Earthquake) >= 5 && sinceCast(Earthquake) < 7.5"
+            && pl["eqHurt"] == "zone == 1363 && castsSeen(Earthquake) == 1 && sinceCast(Earthquake) >= 7 && sinceCast(Earthquake) < 7.5"
             && pl["partyFirst"] == "optEqPartyFirst && accTopUp && accNoFill && tankHp >= partyFirstTank" && pl["partyFirstTank"] == "35"
             && When(rs, "Earthquake: Helios for the party (ahead of the tanks' GCD heals)").StartsWith("partyFirst && ")
             && Ix("Earthquake: Celestial Intersection on a tank under the Crust line") < Ix("Earthquake: Lady of Crowns for the party (ahead of the tanks' GCD heals)")
             && Ix("Earthquake: Helios for the party (ahead of the tanks' GCD heals)") < Ix("Earthquake: Aspected Benefic on a tank under the Crust line")
-            && pl["prefillH"] == "optAccPrefill && accretion && accHUp && accHHp < accPrefillTo && !accGo" && pl["accPrefillTo"] == "60"
+            && pl["prefillH"] == "optAccPrefill && accretion && accHUp && accHHp < accPrefillTo && !accGo" && pl["accPrefillTo"] == "45"
             && pl["prefillO"] == "optAccPrefill && accretion && !accHUp && accOUp && accOHp < accPrefillTo && !accGo && partyWith(3372) == 0"
             && Target(rs, "Earthquake: Benefic II on the healer's holder ahead of its turn") == "self 1604, healer 1604" && Target(rs, "Earthquake: Benefic II on the DPS's holder ahead of its turn") == "dps 1604",
             pl["eqLs"]);
-        E2E("DMU_Mit_AST: Earthquake: the first Accretion is off before Macrocosmos runs out, an Essential Dignity charge stays for each Accretion, no early Microcosmos",
+        // 2026-12-30 (the user's 13:59 wipe: "AUDIT THE LAST AST PULL AND IDENTIFY WHAT HAPPENED", "now optimize it", "finish
+        // optimizing"). The model above dropped the party to 1 HP at the action's line (+5.0); every log drops at +7.05, with
+        // the Accretions. Corrected (and Macrocosmos compiling the drop, the tanks taking their logged share of a pulse), the
+        // Dec 18 plan left 14 of 40 Earthquakes clean (16 wipes, 7 run out), and live it took the user's own Accretion off
+        // with the party at 23-39% on the "Macrocosmos has 7 s left" last call. As below: 35 clean, 1 wipe and 1 run out (both
+        // pulls with one tank alive), 3 logs ended; with the other healer's logged heals free to complete a removal, 34.
+        // Microcosmos as the Accretions land; the nearly full holder first; a party heal only onto holders under 50%; the
+        // other holder and the lowest non-holder ahead of the tanks' GCD heals; two last calls; helpers to finish the last.
+        E2E("DMU_Mit_AST: Earthquake: Microcosmos as everyone drops to 1 HP (an option, first of the Earthquake's heals, only while neither holder is near half)",
+            pl["optEqMicroDrop"] == "1"
+            && pl["microDrop"] == "optEqMicroDrop && castsSeen(Earthquake) == 1 && sinceCast(Earthquake) >= 7.1 && sinceCast(Earthquake) < 30 && buff(Buffs.Macrocosmos) && accretion && partyLost(1604) > 900 && (!accHUp || accHHp < 40) && (!accOUp || accOHp < 40)"
+            && When(rs, "Earthquake: Microcosmos as everyone drops to 1 HP") == "microDrop"
+            && Ix("Earthquake: Lightspeed (instant heals through the Accretions)") < Ix("Earthquake: Microcosmos as everyone drops to 1 HP")
+            && Ix("Earthquake: Microcosmos as everyone drops to 1 HP") < Ix("Earthquake: Essential Dignity on the healer's Accretion")
+            && File.ReadAllText(Path.Combine(examples, "DMU_Mit_AST.json")).Contains("\"optEqMicroDrop\": { \"label\": \"Earthquake: Microcosmos as everyone drops to 1 HP\""),
+            pl.GetValueOrDefault("microDrop") ?? "");
+        E2E("DMU_Mit_AST: Earthquake: nobody who would die to the pulse is passed over before the real last call, and the tanks' line gives way at +14.5 s",
+            pl["accSoftTank"] == "30" && pl["accSoft"] == "castsSeen(Earthquake) == 1 && sinceCast(Earthquake) >= 14.5 && tankHp >= accSoftTank"
+            && pl["accOthersSafe"] == "nonTankBelow(optAccSafeHp) <= if(accHUp && accHHp <= optAccSafeHp, 1, 0) + if(accOUp && accOHp <= optAccSafeHp, 1, 0)"
+            && Eval("accGo", new() { ["accGo"] = pl["accGo"], ["accretion"] = "1", ["accQuiet"] = "1", ["accPartySafe"] = "0", ["accTanksSafe"] = "1", ["accSoft"] = "1", ["accOthersSafe"] = "0", ["accLate"] = "0", ["macroTooLate"] = "0" }) == 0
+            && Eval("accGo", new() { ["accGo"] = pl["accGo"], ["accretion"] = "1", ["accQuiet"] = "1", ["accPartySafe"] = "0", ["accTanksSafe"] = "0", ["accSoft"] = "1", ["accOthersSafe"] = "1", ["accLate"] = "0", ["macroTooLate"] = "0" }) == 1
+            && Eval("accGo", new() { ["accGo"] = pl["accGo"], ["accretion"] = "1", ["accQuiet"] = "1", ["accPartySafe"] = "1", ["accTanksSafe"] = "0", ["accSoft"] = "0", ["accOthersSafe"] = "1", ["accLate"] = "0", ["macroTooLate"] = "0" }) == 0
+            && Eval("accGo", new() { ["accGo"] = pl["accGo"], ["accretion"] = "1", ["accQuiet"] = "0", ["accPartySafe"] = "1", ["accTanksSafe"] = "1", ["accSoft"] = "1", ["accOthersSafe"] = "1", ["accLate"] = "1", ["macroTooLate"] = "0" }) == 0,
+            pl.GetValueOrDefault("accGo") ?? "");
+        // Which holder: the healer's, but the DPS's when it is over 85% and the healer's is not; with both over it the healer's.
+        double Do(string which, double h, double o, int late = 0) => Eval(which, new() { [which] = pl[which], ["accGo"] = "1", ["accHUp"] = "1", ["accOUp"] = "1", ["accLate"] = $"{late}", ["accHHp"] = $"{h}", ["accOHp"] = $"{o}", ["optAccSafeHp"] = "45", ["accFillLine"] = "85" });
+        E2E("DMU_Mit_AST: Earthquake: the nearly full holder comes off first",
+            Do("accDoH", 57, 57) == 1 && Do("accDoO", 57, 57) == 0 && Do("accDoH", 60, 93) == 0 && Do("accDoO", 60, 93) == 1
+            && Do("accDoH", 90, 93) == 1 && Do("accDoO", 90, 93) == 0 && Do("accDoH", 60, 30) == 0 && Do("accDoO", 60, 30) == 0
+            && Do("accDoH", 40, 93) == 0 && Do("accDoO", 40, 93) == 0 && Do("accDoH", 40, 93, 1) == 1 && Do("accDoO", 40, 93, 1) == 0,
+            $"{Do("accDoH", 60, 93)} {Do("accDoO", 60, 93)}");
+        E2E("DMU_Mit_AST: Earthquake: the DPS's holder and the lowest without an Accretion are healed ahead of the tanks' GCD heals; Benefic II before the regen on a tank under 50%; Celestial Opposition and Swiftcast finish the last",
+            Ix("Earthquake: Helios for the party (ahead of the tanks' GCD heals)") < Ix("Earthquake: Benefic II on the DPS's holder (it would not survive the first pulse)")
+            && Ix("Earthquake: Benefic II on the DPS's holder (it would not survive the first pulse)") < Ix("Earthquake: Essential Dignity on the lowest without an Accretion (ahead of the tanks' GCD heals)")
+            && Ix("Earthquake: Benefic II on the lowest without an Accretion (ahead of the tanks' GCD heals)") < Ix("Earthquake: Aspected Benefic on a tank under the Crust line")
+            && Target(rs, "Earthquake: Benefic II on the DPS's holder (it would not survive the first pulse)") == "dps 1604"
+            && When(rs, "Earthquake: Benefic II on the DPS's holder (it would not survive the first pulse)").StartsWith("optEqPartyFirst && accretions2 && !accLate && accOHp <= optAccSafeHp && tankHp >= partyFirstTank")
+            && Target(rs, "Earthquake: Benefic II on the lowest without an Accretion (ahead of the tanks' GCD heals)") == "lowest !1604"
+            && When(rs, "Earthquake: Benefic II on the lowest without an Accretion (ahead of the tanks' GCD heals)").StartsWith("optEqPartyFirst && accTopUp && !accPartySafe && tankHp >= partyFirstTank")
+            && When(rs, "Earthquake: Aspected Benefic on a tank under the Crust line") == "crustTank && (tankHp >= 50 || moving && !buff(Buffs.Lightspeed) && !buff(Swiftcast))"
+            && When(rs, "Earthquake: Celestial Opposition to finish the last Accretion").StartsWith("(accDoH && !accOUp && accHHp >= 85 || accDoO && accOHp >= 85)")
+            && When(rs, "Earthquake: Swiftcast for the Accretion's heal (Lightspeed is over)") == "(accDoH || accDoO) && moving && !buff(Buffs.Lightspeed) && !buff(Swiftcast)"
+            && Ix("Earthquake: Benefic II on the DPS's Accretion") < Ix("Earthquake: Celestial Opposition to finish the last Accretion")
+            && Ix("Earthquake: Swiftcast for the Accretion's heal (Lightspeed is over)") < Ix("Earthquake: Essential Dignity on a tank under the Crust line"));
+        E2E("DMU_Mit_AST: Earthquake: the Macrocosmos last call (when Microcosmos did not go at the drop), an Essential Dignity charge for each Accretion",
             pl["macroLate"] == "7" && pl["macroBlock"] == "2.1" && pl["accFillLine"] == "85"
             && pl["macroEnding"] == "buff(Buffs.Macrocosmos) && buffTime(Buffs.Macrocosmos) < macroLate"
             && pl["macroTooLate"] == "accretions2 && buff(Buffs.Macrocosmos) && buffTime(Buffs.Macrocosmos) < macroBlock"
-            && pl["accLate"] == "castsSeen(Earthquake) == 1 && (accretions2 && (sinceCast(Earthquake) >= 14.5 || macroEnding) || sinceCast(Earthquake) >= 18)"
+            && pl["accLate"] == "castsSeen(Earthquake) == 1 && (accretions2 && (sinceCast(Earthquake) >= 16.5 || macroEnding) || sinceCast(Earthquake) >= 18.5)"
             && pl["edSpare"] == "charges(EssentialDignity) > if(accretion && !accretions2, 1, 2)"
             && When(rs, "Earthquake: Essential Dignity on a tank under the Crust line").Contains("edSpare") && When(rs, "Earthquake: Essential Dignity before an Accretion (the lowest without one)").EndsWith("&& edSpare")
             && !pl.ContainsKey("optEqMicro") && !pl.ContainsKey("microPre")

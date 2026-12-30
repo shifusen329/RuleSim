@@ -231,6 +231,8 @@ internal sealed class AstSim : IRuleRuntime
     public bool HasAny(Actor a, uint status) => StatusView?.Invoke(a, status, T) is { } v ? v : Has(a, status) || DotOn(a, status) || W.OthersHave(a, status, T);
     private bool DotOn(Actor a, uint status) => status == AS.Combust3 && dots.TryGetValue(a.Id, out var d) && d.Expire > T;
     public Func<int, bool>? NoShields;
+    /// <summary> Damage a player took in a window as a model has it (the Earthquake model), for Macrocosmos's heal; null: the log's. </summary>
+    public Func<Actor, int, int, double?>? MacroTaken;
     public bool Shielded(Actor a) => NoShields?.Invoke(T) != true && AS.OtherShields.Any(s => W.OthersHave(a, s, T));
 
     public int CastTime(AstDef d)
@@ -612,6 +614,7 @@ internal sealed class AstSim : IRuleRuntime
             var taken = W.R.Actions.Where(a => !a.Source.IsPlayer && a.Source.Kind != ActorKind.Pet)
                 .SelectMany(a => a.Hits.Where(h => h.Target.Id == p.Id && h.T >= macroAt + Metrics.LandMs && h.T <= at && h.Kind is HitKind.Damage or HitKind.Blocked or HitKind.Parried))
                 .Sum(h => (double)h.Damage);
+            if (MacroTaken?.Invoke(p, macroAt + Metrics.LandMs, at) is { } modelled) taken = modelled;
             AddHeal(at, p, 200 * HealMult(null, p) + 0.5 * taken / Math.Max(1, HpPerPot), "Macrocosmos (heal)");
             Drop(p, AS.Macrocosmos);
         }

@@ -193,6 +193,7 @@ internal static class AstCommands
                 sim.StatusView = em.Status;
                 sim.LostView = em.LastLost;
                 sim.OnHeal = em.RulesHeal;
+                sim.MacroTaken = em.Taken;
             }
         }
         while (sim.T < r.EndMs)
@@ -401,7 +402,7 @@ internal static class AstCommands
                 if (x.Eq is { } eqModel)
                 {
                     EqVerdicts.Add((row.Label, eqModel.Verdict, eqModel.Off.Select(o => o.OffAt).ToList()));
-                    Console.WriteLine($"   EARTHQUAKE {row.Label} (cast at {SageSim.F(eqModel.EqMs)}): {eqModel.Verdict}; off at {string.Join(", ", eqModel.Off.Select(o => $"+{o.OffAt:0.0} ({o.Role})"))}; pulses {eqModel.Pulses}, Crusts broken {eqModel.CrustBreaks}, deaths {eqModel.Deaths}");
+                    Console.WriteLine($"   EARTHQUAKE {row.Label} (cast at {SageSim.F(eqModel.EqMs)}): {eqModel.Verdict}; off at {string.Join(", ", eqModel.Off.Select(o => $"+{o.OffAt:0.0} ({o.Role})"))}; pulses {eqModel.Pulses}, Crusts broken {eqModel.CrustBreaks}, deaths {eqModel.Deaths}, lowest left by a pulse {eqModel.LowestAfterPulse:0}%{(eqModel.StandInHolds ? "  [stand-in holds an Accretion]" : "")}");
                     if (A.Contains("--eq-log") || eqModel.Verdict != "ok") foreach (var l in eqModel.Log) Console.WriteLine($"        {l}");
                 }
                 foreach (var h in x.Sim.AccretionHeals) { var k = $"{h.Src} [{h.Rule}]"; var v = AccByRule.GetValueOrDefault(k); AccByRule[k] = (v.N + 1, v.Danger + (h.SinceOtherOff < 3.2 ? 1 : 0)); }

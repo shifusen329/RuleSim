@@ -2780,6 +2780,29 @@ E2E("AST examples embedded", new[] { "AST_ST_DPS", "AST_AoE_DPS", "AST_ST_Heal",
             && pl["hyperdrive"].StartsWith("castsSeen(LightOfJudgment) == 1 &&"));
     }
     E2E("DMU_Mit_WHM: the Hyperdrive #1 option is gone (always on)", !AstDefines("DMU_Mit_WHM.json").ContainsKey("optHyperdrive1Benison"));
+    // 2026-12-29 evening (user: "Identify how the DPS died in the last SGE pull and find a way to prevent it"; scripts/
+    // party_death_audit.py): Stomp-a-Mole + Knock Down at 11:41-11:52 takes more than a full bar from everyone within 5 s. The
+    // plan only had the sheet's Kerachole: no shield going in, the Ixochole 0.1 s behind the Stomp for want of Addersgall (spent
+    // on a tank from the heal button 13 s before), three DPS dead on 69-78% HP.
+    {
+        const string keep = "zone == 1363 && (castsSeen(SlapHappy) >= 6 && castsSeen(KnockDown) == 0 && sinceCast(SlapHappy) >= 8 || castsSeen(KnockDown) == 1 && sinceCast(KnockDown) < 5)";
+        var pr = AstRules("DMU_Mit_SGE.json"); var pd = AstDefines("DMU_Mit_SGE.json");
+        var sr = AstRules("SGE_ST_DPS.json"); var sd = AstDefines("SGE_ST_DPS.json");
+        var hr = AstRules("SGE_ST_Heal.json"); var hd = AstDefines("SGE_ST_Heal.json");
+        int At(string name) => pr.FindIndex(r => Prop<string>(r, "Name") == name);
+        E2E("Sage, Stomp-a-Mole + Knock Down: a party shield from the cast's start to the second Knock Down, Ixochole as the first lands (Rhizomata with no Addersgall), the Addersgall kept for it in both button files",
+            pd["knockShield"] == "castsSeen(KnockDown) == 1 && sinceCast(KnockDown) >= 0.3 && sinceCast(KnockDown) < 10.3"
+            && pd["knockHeal"] == "castsSeen(KnockDown) == 1 && sinceCast(KnockDown) >= 4.9 && sinceCast(KnockDown) < 11.5"
+            && pd["shieldsWhen"].EndsWith(" || knockShield") && pd["physisWhen"].StartsWith("knockPhysis || ")
+            && When(pr, "Stomp-a-Mole: Ixochole after Knock Down") == "knockHeal && gall >= 1 && partyBelow(90) >= 3"
+            && When(pr, "Stomp-a-Mole: Rhizomata for the Ixochole after Knock Down") == "knockHeal && gall == 0 && ready(Ixochole) && partyBelow(90) >= 3"
+            && At("Stomp-a-Mole: Rhizomata for the Ixochole after Knock Down") < At("Stomp-a-Mole: Ixochole after Knock Down") && At("Stomp-a-Mole: Ixochole after Knock Down") < At("Kerachole (plan)")
+            && sd["stompKeep"] == keep && hd["stompKeep"] == keep
+            && sd["gallFree"].EndsWith("&& (!stompKeep || gall >= 3)") && sd["dangerGall"].EndsWith("&& (!stompKeep || gall >= 3)")
+            && When(sr, "Rhizomata") == "inCombat && gall == 0 && (!stompKeep || enemyCast(StompAMole) && castsSeen(StompAMole) == 1 && cd(Kerachole) < 3)"
+            && When(hr, "Taurochole").EndsWith("&& (!stompKeep || gall >= 3)") && When(hr, "Druochole").EndsWith("&& (!stompKeep || gall >= 3)") && When(hr, "Rhizomata").EndsWith("&& !stompKeep"),
+            pd["knockHeal"]);
+    }
     // 2026-12-29 (user: "audit the DNC pulls and run variations of the ruleset including the Simple Mode - Single Target to
     // optimize on the final 2min burst of each phase"; `run dnc --final`, scripts/dnc_final_variants.py): the two variants that
     // raised every phase's last burst without costing the pull.

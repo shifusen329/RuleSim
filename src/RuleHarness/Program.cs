@@ -1829,7 +1829,7 @@ E2E("GNB examples embedded", new[] { "GNB_ST", "GNB_AoE", "DMU_Mit_GNB" }.All(n 
     // 2026-11-19: Sage's optTankShieldSting (0-3) in SGE_ST_DPS.json and its mirror in DMU_Mit_SGE.json. 49 since 2026-11-27:
     // the Astrologian's optOpenerCardDelay (s) in AST_ST_DPS.json and AST_AoE_DPS.json. 50 since 2026-11-29: DNC_ST.json's optFeatherWindow (s), now 0 by default.
     // 53 since 2026-12-13: NIN_ST.json's optDokumoriHoldHp, optKunaiHoldHp and optHoldKamaitachi (s).
-    E2E("value options at 0 or 1 are \"number\" (a text field in the settings, not a checkbox)", unmarked.Count == 0 && marked == 74,   // 74 with the Dancer optEspritOvercap, 73 with the Dancer optFeatherBurstHold and optTechWait, 71 with optRetainP1Hp in eleven files (2026-12-29); 60 with the White Mage optTopUpHurt and optTopUpOneHp (2026-12-28); 58 with the Astrologian optInvulnLead and optTankRecoverHp in two files (2026-12-23); 54 with SAM_Lv100_SlowMAL's optMeikyoMoveWait (2026-12-21)
+    E2E("value options at 0 or 1 are \"number\" (a text field in the settings, not a checkbox)", unmarked.Count == 0 && marked == 79,   // 79 with the Astrologian optTopUpHurt and optTopUpOneHp in two files and the plan's optMicroHurt (2026-12-30); 74 with the Dancer optEspritOvercap, 73 with the Dancer optFeatherBurstHold and optTechWait, 71 with optRetainP1Hp in eleven files (2026-12-29); 60 with the White Mage optTopUpHurt and optTopUpOneHp (2026-12-28); 58 with the Astrologian optInvulnLead and optTankRecoverHp in two files (2026-12-23); 54 with SAM_Lv100_SlowMAL's optMeikyoMoveWait (2026-12-21)
        
         $"{marked} marked; {string.Join(", ", unmarked)}");
 
@@ -2780,6 +2780,43 @@ E2E("AST examples embedded", new[] { "AST_ST_DPS", "AST_AoE_DPS", "AST_ST_Heal",
             && pl["hyperdrive"].StartsWith("castsSeen(LightOfJudgment) == 1 &&"));
     }
     E2E("DMU_Mit_WHM: the Hyperdrive #1 option is gone (always on)", !AstDefines("DMU_Mit_WHM.json").ContainsKey("optHyperdrive1Benison"));
+    // 2026-12-30 (user: "Audit the pulls where i was AST and identify preventable deaths", then "Do it."; scripts/
+    // party_death_audit.py): the two causes still open. Helios Conjunction waited for five players under 40% (13:18 on
+    // 2026-12-18: nothing party-wide for 15 s, the Trap and Gravity III killed two), and nothing pressed Microcosmos after a
+    // planned hit outside the Earthquake (13:21: Gravitas left three DPS on 7%, Vitrophyre killed them 8 s before the heal).
+    foreach (var astDps in new[] { "AST_ST_DPS.json", "AST_AoE_DPS.json" })
+    {
+        var rs = AstRules(astDps); var df = AstDefines(astDps);
+        int At(string name) => rs.FindIndex(r => Prop<string>(r, "Name") == name);
+        E2E($"{astDps}: Dancing Mad top-up (3 DPS or healers under 85%: the party abilities; under 70%: Helios Conjunction, Swiftcast for it on the move; one under 70%: Essential Dignity with two charges)",
+            df["optTopUpHp"] == "85" && df["optTopUpGcdHp"] == "70" && df["optTopUpHurt"] == "3" && df["optTopUpOneHp"] == "70"
+            && df["topUp"] == "planZone && inCombat && optTopUpHurt > 0 && nonTankBelow(optTopUpHp) >= min(optTopUpHurt, partyAlive) && !eqRegenHold"
+            && df["topUpGcd"] == "planZone && inCombat && optTopUpHurt > 0 && nonTankBelow(optTopUpGcdHp) >= min(optTopUpHurt, partyAlive) && !eqRegenHold"
+            && df["topUpDeep"] == "topUpGcd && nonTankBelow(optTopUpGcdHp - 20) >= min(optTopUpHurt, partyAlive)"
+            && df["topUpOne"] == "planZone && inCombat && optTopUpOneHp > 0 && !topUpGcd && nonTankHp < optTopUpOneHp && !eqRegenHold"
+            && When(rs, "Helios Conjunction (Dancing Mad: the party isn't full)") == "topUpGcd && !partyRegen && (!moving || instantCast)"
+            && When(rs, "Helios (Dancing Mad: the party is low, the regen is running)") == "topUpDeep && partyRegen && (!moving || instantCast)"
+            && Target(rs, "Essential Dignity (Dancing Mad: a DPS or healer left low)") == "nontank !82 !409 !810 !1836"
+            && When(rs, "Essential Dignity (Dancing Mad: a DPS or healer left low)").Contains("topUpOne && charges(EssentialDignity) >= 2")
+            && rs.All(r => !Prop<string>(r, "Name").StartsWith("Aspected Benefic (Dancing Mad") && !Prop<string>(r, "Name").StartsWith("Benefic II (Dancing Mad"))
+            && new[] { "Lady of Crowns (party hurt)", "Celestial Opposition (party hurt)", "Stellar Detonation (charged, party hurt)", "Horoscope (read)" }.All(n => When(rs, n).Contains("|| topUp)"))
+            && When(rs, "Swiftcast (Dancing Mad: the party is low and you are moving)").StartsWith("topUpGcd && !partyRegen && moving && !instantCast && !canRaise")
+            && When(rs, "Lightspeed (Dancing Mad: the party is low and you are moving)").StartsWith("topUpDeep && !partyRegen && moving")
+            && At("Swiftcast (Dancing Mad: the party is low and you are moving)") < At("Lightspeed to move")
+            && At("Helios Conjunction (Dancing Mad: the party isn't full)") < At("Helios Conjunction (party low)")
+            && At("Essential Dignity (Dancing Mad: a DPS or healer left low)") == At("Essential Dignity (spot heal)") - 1
+            // outside Dancing Mad the old lines stand
+            && df["optHeliosHp"] == "40" && df["optHeliosHurt"] == "5", df["topUpGcd"]);
+    }
+    {
+        var pr = AstRules("DMU_Mit_AST.json"); var pd = AstDefines("DMU_Mit_AST.json");
+        int At(string name) => pr.FindIndex(r => Prop<string>(r, "Name") == name);
+        E2E("DMU_Mit_AST: Microcosmos once three DPS or healers are under 50% with Macrocosmos up 1.5 s or more, not in the Earthquake",
+            pd["optMicroHp"] == "50" && pd["optMicroHurt"] == "3"
+            && pd["microLow"] == "optMicroHurt > 0 && buff(Buffs.Macrocosmos) && buffTime(Buffs.Macrocosmos) < 13.5 && nonTankBelow(optMicroHp) >= min(optMicroHurt, partyAlive) && !(castsSeen(Earthquake) == 1 && sinceCast(Earthquake) < 40)"
+            && When(pr, "Microcosmos (the planned hit has landed and the party is low)") == "microLow && !casting"
+            && At("Microcosmos (the planned hit has landed and the party is low)") == At("Earthquake: Microcosmos for the last Accretion") + 1, pd["microLow"]);
+    }
     // 2026-12-29 evening (user: "Identify how the DPS died in the last SGE pull and find a way to prevent it"; scripts/
     // party_death_audit.py): Stomp-a-Mole + Knock Down at 11:41-11:52 takes more than a full bar from everyone within 5 s. The
     // plan only had the sheet's Kerachole: no shield going in, the Ixochole 0.1 s behind the Stomp for want of Addersgall (spent

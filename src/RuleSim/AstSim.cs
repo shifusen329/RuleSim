@@ -388,6 +388,7 @@ internal sealed class AstSim : IRuleRuntime
                 RuleTarget.Tank => Lowest(Others(World.IsTank)),
                 RuleTarget.Healer => Lowest(Others(World.IsHealer)),
                 RuleTarget.Dps => Lowest(Others(Dps)),
+                RuleTarget.NonTank => Lowest(LivingParty().Where(p => !World.IsTank(p))),
                 RuleTarget.TargetsTarget => TT is { } tt && Ok(tt) ? tt : null,
                 RuleTarget.Self => Ok(W.Me) ? W.Me : null,
                 RuleTarget.Raise => W.Party.FirstOrDefault(p => W.Dead(p, T)),
@@ -1010,6 +1011,8 @@ internal sealed class AstSim : IRuleRuntime
         Val("partyAvgHp", () => LivingParty(false).Select(p => Hp(p)).DefaultIfEmpty(100).Average());
         Val("partyLowestHp", () => LivingParty().Select(p => Hp(p)).DefaultIfEmpty(100).Min());
         F("partyBelow", [ParamKind.Number], 1, a => { var n = a[0].Value!; return () => LivingParty().Count(p => Hp(p) <= n()); });
+        Val("nonTankHp", () => LivingParty().Where(p => !World.IsTank(p)).Select(p => Hp(p)).DefaultIfEmpty(100).Min());
+        F("nonTankBelow", [ParamKind.Number], 1, a => { var n = a[0].Value!; return () => LivingParty().Count(p => !World.IsTank(p) && Hp(p) <= n()); });
         // WrathCombo 2026-11-11 (the Phase 3 Earthquake plan): HP plus shields, at any range; a shield counts as 10%.
         F("partyBelowShielded", [ParamKind.Number, ParamKind.Status], 1, a => { var n = a[0].Value!; var skip = a[1].Id; return () => LivingParty(false).Count(p => (skip == 0 || !HasAny(p, skip)) && Hp(p) + (Shielded(p) ? 10 : 0) <= n()); });
         F("hpWith", [ParamKind.Status, ParamKind.Status], 1, a => { uint s1 = a[0].Id, s2 = a[1].Id; return () => LivingParty(false).Where(p => HasAny(p, s1) && (s2 == 0 || HasAny(p, s2))).Select(p => Hp(p) + (Shielded(p) ? 10 : 0)).DefaultIfEmpty(999).Min(); });

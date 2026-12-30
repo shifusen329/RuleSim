@@ -226,6 +226,42 @@ internal sealed class World
         return Bosses.Where(b => b.IsPresent(t) && b.IsTargetable(t) && !b.IsHidden(t)).MaxBy(b => b.MaxHp);
     }
 
+    // The plugin's `mt` and `ot` rule targets (2026-12-30) read BossMod's party roles, which the logs don't carry. Here the
+    // main tank is the tank the enemy's first single hit or aimed cast of the pull lands on (the tank who pulls: in Dancing
+    // Mad the first Revolting Ruin III's, as the tank plans define MT), the off tank the other one of two. SIM_TANK_ROLES=0
+    // leaves both unknown (no BossMod: the rules fall back to their old pick), SIM_TANK_ROLES=swap gives a wrong assignment.
+    private static readonly string TankRoles = Environment.GetEnvironmentVariable("SIM_TANK_ROLES") ?? "";
+    private Actor? mainTank, offTank;
+    private bool tankRolesRead;
+
+    /// <summary> The party's main (1) or off (2) tank as BossMod's roles would name them; null when not known. </summary>
+    public Actor? RoleTank(int role)
+    {
+        if (!tankRolesRead)
+        {
+            tankRolesRead = true;
+            var tanks = Party.Where(IsTank).ToList();
+            if (TankRoles != "0" && tanks.Count is 1 or 2)
+            {
+                var ids = tanks.Select(t => t.Id).ToHashSet();
+                var hit = R.Actions.Where(a => !a.Source.IsPlayer && a.Source.Kind != ActorKind.Pet && a.Hits.Count == 1
+                        && a.Hits[0].Kind == HitKind.Damage && ids.Contains(a.Hits[0].Target.Id))
+                    .OrderBy(a => a.T).Select(a => (T: (int?)a.T, Id: a.Hits[0].Target.Id)).FirstOrDefault();
+                var cast = R.Casts.Where(c => c.Source.Kind is ActorKind.Boss or ActorKind.Enemy or ActorKind.Helper && c.Target is { } ct && ids.Contains(ct.Id))
+                    .OrderBy(c => c.StartMs).Select(c => (T: (int?)c.StartMs, Id: c.Target!.Id)).FirstOrDefault();
+                var first = hit.T is null ? cast : cast.T is null || hit.T <= cast.T ? hit : cast;
+                if (first.T is not null)
+                {
+                    mainTank = tanks.First(t => t.Id == first.Id);
+                    offTank = tanks.FirstOrDefault(t => t.Id != first.Id);
+                    if (TankRoles == "swap" && offTank is not null) (mainTank, offTank) = (offTank, mainTank);
+                }
+            }
+        }
+
+        return role == 1 ? mainTank : role == 2 ? offTank : null;
+    }
+
     /// <summary> The boss's target: whoever its most recent auto-attack (within 6 s) hit. </summary>
     public Actor? BossTarget(Actor? boss, int t)
     {

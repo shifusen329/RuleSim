@@ -261,6 +261,9 @@ internal sealed class SageSim : IRuleRuntime
             RuleTarget.Heal => HealTarget is { } h && Ok(h) ? h : null,
             RuleTarget.Lowest => Lowest(LivingParty()),
             RuleTarget.Tank => Lowest(Others(World.IsTank)),
+            // BossMod's MT / OT (World.RoleTank: the logs don't carry the roles).
+            RuleTarget.MainTank => Lowest(Others(p => p.Id == W.RoleTank(1)?.Id)),
+            RuleTarget.OffTank => Lowest(Others(p => p.Id == W.RoleTank(2)?.Id)),
             RuleTarget.Healer => Lowest(Others(World.IsHealer)),
             RuleTarget.Dps => Lowest(Others(p => !World.IsTank(p) && !World.IsHealer(p))),
             RuleTarget.TargetsTarget => TT is { } tt && Ok(tt) ? tt : null,

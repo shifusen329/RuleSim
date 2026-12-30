@@ -540,8 +540,8 @@ E2E("settings field CustomRuleOptions", wrath.GetType("WrathCombo.Core.Configura
         string RuleText(string n) { var i = sgeSt.IndexOf("\"name\": \"" + n + "\""); return i < 0 ? "" : sgeSt.Substring(i, sgeSt.IndexOf('}', i) - i); }
         E2E("SGE_ST_DPS: Phase 2's start shields both tanks, then Eukrasian Dosis on Kefka, Haima on the main tank, Taurochole on Revolting Ruin III #2's tank",
             idx.All(i => i > 0) && idx.SequenceEqual(idx.OrderBy(i => i)) && idx[0] < sgeSt.IndexOf("\"name\": \"Kardia on the boss's target\"")
-            && RuleText(p2[5]).Contains("\"target\": \"castTarget(RevoltingRuinIII) !Kerachole") && RuleText(p2[5]).Contains("ue1HaimaDone && gall >= 1 && !tankHas(2619)")
-            && RuleText(p2[4]).Contains("\"target\": \"tank !castTarget(RevoltingRuinIII) !Haima !Panhaima")
+            && RuleText(p2[5]).Contains("\"target\": \"ot !Kerachole !82 !409 !810 !811 !3255 !1836, castTarget(RevoltingRuinIII) !Kerachole") && RuleText(p2[5]).Contains("ue1HaimaDone && gall >= 1 && !tankHas(2619)")
+            && RuleText(p2[4]).Contains("\"target\": \"mt !Haima !Panhaima !82 !409 !810 !811 !3255 !1836, tank !castTarget(RevoltingRuinIII) !Haima !Panhaima")
             && RuleText(p2[0]).Contains("\"when\": \"p2Gap && !hasTarget && !euk && tanksUnshielded >= 1\"")
             && sgeSt.Contains("\"p2Gap\": \"planZone && castsSeen(MysteryMagic) >= 3 && castsSeen(UltimateEmbrace) == 0 && sinceCast(MysteryMagic) >= 16.0\"")
             && sgeSt.Contains("castsSeen(UltimateEmbrace) == 0 && sinceCast(MysteryMagic) >= 26.0 && (dot || debuff(EukrasianDyskrasia) || justUsed(EukrasianDosis3, 3) || sinceCast(MysteryMagic) >= 31.0) || castsSeen(UltimateEmbrace) == 1 && ueBoth")
@@ -2928,6 +2928,71 @@ E2E("AST examples embedded", new[] { "AST_ST_DPS", "AST_AoE_DPS", "AST_ST_Heal",
             && wp["plenaryWhen"].StartsWith("loj1Early || loj1 || dtt2 || loj2 || forsaken1 ||") && wp["shortMit"].StartsWith("(loj1Early || loj1 || dtt2 || loj2 || forsaken1) && ready(PlenaryIndulgence)"),
             wp["plenaryWhen"]);
         E2E("nontank target kind", RuleTargets.TryParseKind("nontank", out var ntKind) && ntKind == RuleTarget.NonTank && RuleTargets.Names.Contains("nontank"));
+    }
+    // 2026-12-30 (user: "Update the healer rulesets to pull the MT OT retargets based on the bossmodreborn configured party
+    // roles."): the `mt` and `ot` target kinds are the tanks BossMod's party roles name (nobody when it has none, so the old
+    // pick stays as the fallback), and the healer rules that mean one tank in particular ask for it first: the main tank
+    // for Kardia, the countdown shields, cards and Celestial Intersection, the lone Divine Benison / Celestial Intersection
+    // / Aquaveil / Exaltation outside the plans, the first Revolting Ruin III (behind the cast's own target) and Phase 2's Haima; the off tank for the first
+    // Hyperdrive when the boss's target isn't known and Phase 2's Taurochole. Rules that follow HP, the boss's target or the
+    // cast's own target are as they were.
+    {
+        const string inv = " !82 !409 !810 !811 !3255 !1836";
+        E2E("mt and ot target kinds", RuleTargets.TryParseKind("mt", out var mtKind) && mtKind == RuleTarget.MainTank
+            && RuleTargets.TryParseKind("OT", out var otKind) && otKind == RuleTarget.OffTank
+            && RuleTargets.TryParseKind("maintank", out mtKind) && mtKind == RuleTarget.MainTank && RuleTargets.TryParseKind("offtank", out otKind) && otKind == RuleTarget.OffTank
+            && RuleTargets.Names.Contains("tank, mt, ot,"));
+        var roleOk = RuleTargets.TryParse("mouseover, mt !shield, tank !shield", new FakeSymbols([], [], []), out var roleSpecs, out var roleErr);
+        E2E("mt takes filters and a fallback", roleOk && roleSpecs.Length == 3 && roleSpecs[1].Kind == RuleTarget.MainTank && roleSpecs[1].Filters is [{ Negate: true, AnyShield: true }]
+            && roleSpecs[2].Kind == RuleTarget.Tank, roleErr ?? "");
+        string Tg(string file, string rule)
+        {
+            var text = File.ReadAllText(Path.Combine(examples, file));
+            var i = text.IndexOf("\"name\": \"" + rule + "\"");
+            if (i < 0) return "(no such rule)";
+            var j = text.IndexOf("\"target\": \"", i) + 11;
+            return j < 11 || j > text.IndexOf('}', i) ? "(no target)" : text[j..text.IndexOf('"', j)];
+        }
+        var want = new (string File, string Rule, string Target)[]
+        {
+            ("SGE_ST_DPS.json", "Kardia on a tank", "mt, tank"), ("SGE_AoE_DPS.json", "Kardia on a tank", "mt, tank"), ("SGE_ST_Heal.json", "Kardia on a tank", "mt, tank"),
+            ("SGE_ST_DPS.json", "Pre-pull Eukrasian Diagnosis on a tank", "mouseover, mt !shield, tank !shield"),
+            ("SGE_ST_DPS.json", "Haima on Revolting Ruin III's tank", $"castTarget(RevoltingRuinIII) !Haima !Panhaima{inv}, mt !Haima !Panhaima{inv}, tank Kardion !Haima !Panhaima{inv}"),
+            ("SGE_ST_DPS.json", "Krasis on Revolting Ruin III's tank", $"castTarget(RevoltingRuinIII){inv}, mt{inv}, tank Kardion{inv}"),
+            ("SGE_ST_DPS.json", "Taurochole on Hyperdrive's tank (the first, after its first hit)", $"tt{inv}, ot{inv}, tank{inv}"),
+            ("WHM_ST_DPS.json", "Aquaveil for a tankbuster", $"mt{inv}, tank{inv}"), ("WHM_ST_Heal.json", "Aquaveil for a tankbuster", $"mt{inv}, tank{inv}"),
+            ("WHM_ST_DPS.json", "Divine Benison on the tank", $"mt !DivineBenison{inv}, tank !DivineBenison{inv}, heal !DivineBenison{inv}"),
+            ("WHM_ST_Heal.json", "Divine Benison", $"mt !DivineBenison{inv}, tank !DivineBenison{inv}, heal !DivineBenison{inv}"),
+            ("DMU_Mit_WHM.json", "Divine Benison on Hyperdrive's tank (boss target unknown)", $"ot !DivineBenison{inv}, tank !DivineBenison{inv}"),
+            ("AST_ST_DPS.json", "The Spire on a tank (countdown)", "mouseover !3892, mt !3892, tank !3892"),
+            ("AST_ST_DPS.json", "The Arrow on a tank (countdown)", "mouseover !3888, mt !3888, tank !3888"),
+            ("AST_ST_DPS.json", "Celestial Intersection on a tank (countdown)", "mt !1889, tank !1889"),
+            ("AST_ST_DPS.json", "Celestial Intersection on the tank", $"mt !1889{inv}, tank !1889{inv}, heal !1889"),
+            ("AST_AoE_DPS.json", "Celestial Intersection on the tank", $"mt !1889{inv}, tank !1889{inv}, heal !1889"),
+            ("AST_ST_DPS.json", "Exaltation for a tankbuster", $"mt{inv}, tank{inv}"), ("AST_AoE_DPS.json", "Exaltation for a tankbuster", $"mt{inv}, tank{inv}"),
+            ("AST_ST_Heal.json", "Celestial Intersection for a tankbuster", $"mt !1889{inv}, tank !1889{inv}"),
+            ("AST_ST_Heal.json", "Exaltation for a tankbuster", $"mt !2717{inv}, tank !2717{inv}"),
+            ("AST_ST_Heal.json", "The Bole for a tankbuster", $"mouseover !3890{inv}, mt !3890{inv}, tank !3890{inv}"),
+            ("DMU_Mit_AST.json", "Celestial Intersection on Hyperdrive's tank (boss target unknown)", $"ot !1889{inv}, tank !1889{inv}"),
+        };
+        var off = want.Where(w => Tg(w.File, w.Rule) != w.Target).Select(w => $"{w.File} {w.Rule}: {Tg(w.File, w.Rule)}").ToList();
+        E2E("healer files: the main and off tank from BossMod's party roles, the old pick as the fallback", off.Count == 0, string.Join(" | ", off));
+        // Every use of mt / ot keeps a fallback behind it, so a party BossMod has no roles for plays as before; and the rules
+        // that follow HP (a hurt tank, a tank in danger, the Crust line) or the cast's own target never ask for a role.
+        var healerFiles = Directory.GetFiles(examples, "*.json").Where(f => Path.GetFileName(f) is var n && (n.StartsWith("AST_") || n.StartsWith("WHM_") || n.StartsWith("SGE_") || n is "DMU_Mit_AST.json" or "DMU_Mit_WHM.json" or "DMU_Mit_SGE.json")).ToList();
+        var targetRx = new System.Text.RegularExpressions.Regex("\"name\": \"([^\"]+)\"[^}]*?\"target\": \"([^\"]+)\"");
+        var bare = new List<string>(); var hpRole = new List<string>(); var uses = 0;
+        foreach (var f in healerFiles)
+            foreach (System.Text.RegularExpressions.Match m in targetRx.Matches(File.ReadAllText(f)))
+            {
+                var parts = m.Groups[2].Value.Split(',').Select(x => x.Trim().Split(' ')[0].ToLowerInvariant()).ToList();
+                if (!parts.Any(x => x is "mt" or "ot")) continue;
+                uses++;
+                if (parts[^1] is "mt" or "ot" || !parts.Any(x => x is "tank" or "heal")) bare.Add($"{Path.GetFileName(f)} {m.Groups[1].Value}");
+                if (m.Groups[1].Value.Contains("in danger") || m.Groups[1].Value.Contains("hurt tank") || m.Groups[1].Value.Contains("Crust")) hpRole.Add($"{Path.GetFileName(f)} {m.Groups[1].Value}");
+            }
+        E2E("healer files: every mt / ot target has the lowest tank behind it", uses == want.Length + 2 && bare.Count == 0, $"{uses} uses; {string.Join(" | ", bare)}");
+        E2E("healer files: rules that follow a tank's HP don't ask for a role", hpRole.Count == 0, string.Join(" | ", hpRole));
     }
     // 2026-12-18 (user: "Do the same for assylum and liturgy of the bell for WHM"): Asylum and the Bell where you stand (0, the
     // default: what the files did), on your target (1, `enemy`) or midway to it (2, `midway`); each variant is the base rule's

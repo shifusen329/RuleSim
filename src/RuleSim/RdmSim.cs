@@ -419,12 +419,20 @@ internal sealed class RdmSim : IRuleRuntime
         lastUse[d.Id] = T;
         if (cds.TryGetValue(d.Id, out var c)) c.Use(T);
         if (T >= -20000) Uses[d.Name] = Uses.GetValueOrDefault(d.Name) + 1;
+        if (d.Name == "Manafication") ManaficationAt.Add((T, White, Black));
     }
+
+    /// <summary> White and black mana at each Manafication press (what the burst starts on). </summary>
+    public readonly List<(int T, int W, int B)> ManaficationAt = new();
+
+    /// <summary> Each loss of mana to the cap: when, and how much (both colours). </summary>
+    public readonly List<(int T, int Lost)> ManaLostAt = new();
 
     private void Mana(int w, int b)
     {
         var nw = White + w; var nb = Black + b;
         if (T >= 0) ManaLost += Math.Max(0, nw - 100) + Math.Max(0, nb - 100);
+        if (T >= 0 && (nw > 100 || nb > 100)) ManaLostAt.Add((T, Math.Max(0, nw - 100) + Math.Max(0, nb - 100)));
         White = Math.Clamp(nw, 0, 100); Black = Math.Clamp(nb, 0, 100);
     }
 

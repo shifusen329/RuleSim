@@ -772,6 +772,30 @@ E2E("RDM examples embedded", new[] { "RDM_ST", "RDM_AoE" }.All(n => wrath.GetMan
     E2E("RDM_ST: at equal mana Verflare only with Verstone Ready and no Verfire Ready", Flare(30, 30, 1, 0) && !Flare(30, 30, 0, 0) && !Flare(30, 30, 0, 1) && !Flare(30, 30, 1, 1));
     E2E("RDM_ST: Verholy right after Verflare at three stacks", Index(st, "Verholy") == Index(st, "Verflare") + 1
         && Prop<string>(st[Index(st, "Verholy")], "WhenSource") == "stacks == 3");
+    // Mana for the 2-minute burst (2026-12-31, user: "address the RDM mana overcapping"): the file pooled to 92-100 and the
+    // free combo's finishers (+19 | +8) ran the gauge into the cap, mostly at Dancing Mad's 4:00 and 8:00 bursts. A paid combo
+    // outside Embolden now goes whenever it leaves optBurstMana (42|42 at Manafication = 50|50 when the paid combo starts):
+    // any 50|50 from 53 s before Embolden, 64 at 35 s, 73 in its last 24 s (the combo leaves 42 | 31, which the free combo's
+    // finishers make 50|50), none in its last 15 s; the old line when no free combo is coming.
+    {
+        var sd = Defines("RDM_ST.json");
+        string S(string x) => x.Replace("cd(Manafication)", "cdM");
+        bool Safe(double lower, double cdE, int floor = 42, int manaHold = 0, double cdM = 0) => Eval("burstSafe", new()
+        {
+            ["burstSafe"] = S(sd["burstSafe"]), ["burstLine"] = S(sd["burstLine"]), ["noFree"] = S(sd["noFree"]), ["comboBy"] = sd["comboBy"],
+            ["optBurstMana"] = $"{floor}", ["lower"] = $"{lower}", ["cdE"] = $"{cdE}", ["manaHpHold"] = $"{manaHold}", ["cdM"] = $"{cdM}",
+        }) == 1;
+        E2E("RDM_ST: a paid combo outside Embolden whenever the burst stays covered (optBurstMana 42): 50|50 far from Embolden, 65 at 35 s, 73 in its last 24 s, none in its last 15 s",
+            sd["optBurstMana"] == "42" && sd["comboBy"] == "15" && !sd.ContainsKey("need")
+            && Safe(50, 60) && Safe(50, 54) && !Safe(50, 50) && !Safe(64, 35) && Safe(65, 35) && !Safe(72, 24) && Safe(73, 24) && !Safe(72, 16) && Safe(73, 15)
+            && !Safe(100, 14.9) && !Safe(100, 5) && !Safe(100, 0));
+        E2E("RDM_ST: optBurstMana 50 keeps 50|50 at Manafication (81 in Embolden's last 16 s); with Manafication held or not back in time, the old line (92 less 0.8 a second)",
+            !Safe(80, 20, 50) && Safe(81, 20, 50) && !Safe(72, 35, 50) && Safe(73, 35, 50)
+            && !Safe(86, 20, 42, 1) && Safe(87, 20, 42, 1) && !Safe(86, 20, 42, 0, 30) && Safe(87, 20, 42, 0, 30) && Safe(73, 20, 42, 0, 19));
+        E2E("RDM_ST: a combo starts free under Manafication, at 50|50 under Embolden or with the burst held, else only with the burst covered",
+            sd["startCombo"].EndsWith("(buff(MagickedSwordplay) || lower >= 50 && !p2Keep && (inBuff || holdBurst || embHpHold || !learned(Embolden) || burstSafe))")
+            && sd["burstSafe"] == "cdE >= comboBy && lower >= burstLine");
+    }
     // The standard opener (2026-11-05, user: "add the standard opener as an option"; The Balance's, as Wrath's Standard):
     // off by default; step by step, Swiftcast after the Dualcast Verthunder, Fleche and Acceleration after the Swiftcast one,
     // Embolden, Manafication, Contre Sixte and Engagement only after the Acceleration one, and never the last Acceleration
@@ -1803,7 +1827,7 @@ E2E("GNB examples embedded", new[] { "GNB_ST", "GNB_AoE", "DMU_Mit_GNB" }.All(n 
         ("GNB_ST.json", "optNoMercyHoldHp", "nmHpHold", [("No Mercy", "nmNow"), ("Bloodfest", "bfNow")], [("nmCd", "if(nmHpHold, 999,"), ("nmNow", "!nmHpHold"), ("bfNow", "!nmHpHold")]),
         ("GNB_AoE.json", "optNoMercyHoldHp", "nmHpHold", [("No Mercy", "nmNow"), ("Bloodfest", "bfNow")], [("nmCd", "if(nmHpHold, 999,"), ("nmNow", "!nmHpHold"), ("bfNow", "!nmHpHold")]),
         ("RDM_ST.json", "optEmboldenHoldHp", "embHpHold", [("Embolden", "!embHpHold"), ("Manafication (between combos)", "cdE <= 5 && !embHpHold")], [("startCombo", "holdBurst || embHpHold")]),
-        ("RDM_ST.json", "optManaficationHoldHp", "manaHpHold", [("Manafication (between combos)", "!manaHpHold")], [("startCombo", "ready(Manafication) && !manaHpHold")]),
+        ("RDM_ST.json", "optManaficationHoldHp", "manaHpHold", [("Manafication (between combos)", "!manaHpHold")], [("noFree", "manaHpHold || cd(Manafication) > cdE")]),
         ("RDM_AoE.json", "optEmboldenHoldHp", "embHpHold", [("Embolden", "!embHpHold"), ("Manafication (between combos)", "cdE <= 5 && !embHpHold")], []),
         ("RDM_AoE.json", "optManaficationHoldHp", "manaHpHold", [("Manafication (between combos)", "!manaHpHold")], []),
         ("DNC_ST.json", "optTechHoldHp", "techHpHold", [("Technical Step", "!holdTech")], [("holdTech", "techHpHold")]),

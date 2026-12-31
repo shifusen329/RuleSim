@@ -204,3 +204,47 @@ the Bowels of Agony reserve allows it), Phase 3 even. Two stricter versions were
 cut 845 potency before the check in 27 of 32 pulls (ttk runs short in the party's burst), and "ttk under 3 s and under 1%"
 121 in 7, for +536-1,461 in Phase 3. Holding Embolden or Manafication into Phase 3 would put them 60 s out of step with the
 party's buffs for the rest of the fight; the short cooldowns are back by Phase 3 anyway.
+
+## Mana lost to the cap (2026-12-31)
+
+User: "address the RDM mana overcapping." `scripts/rdm_mana_overcap.py <your ACT log>` reads your gauge lines and counts
+what each spell would have put over 100. Dec 27-31, 21 pulls, 156 minutes: 249 mana lost (1.6 a minute), 208 of it on
+Resolution, Scorch, Verholy and Verflare at the 4:00 and 8:00 bursts, none at 2:00 or 6:00. Both follow a phase change
+(`scripts/rdm_transition_state.py`): Kefka is back at 3:29 with about 55|55 and Embolden 34 s away, Chaos and Exdeath at
+7:08 with about 28|30 and Embolden 56 s away. From there the gauge climbs 1.2 a second with no paid combo (the file
+started none under 70, then 100, in Embolden's last 40 s and 17 s, and none that left less than about 53), comes to
+Manafication at about 90|90, and the free combo's finishers (+19 to the lower colour, +8 to the higher) run it into the cap.
+
+What the burst needs at Manafication is 31 of the lower colour and 42 of the higher (42|42 on an even gauge): the free
+combo's finishers make that 50|50 before the paid combo starts. A paid combo costs 31 | 42 net and takes 12.7 s. The file
+now starts one outside Embolden whenever the burst stays covered (`optBurstMana` 42):
+
+- far from Embolden, once it leaves 42 at 0.8 a second regained: 64 at 35 s, any 50|50 from 53 s;
+- in Embolden's last 24 s, from 73|73: it leaves 42 | 31, the free combo's Verholy or Verflare evens that and Scorch and
+  Resolution make it 50|50;
+- none in Embolden's last 15 s (the old file started one at 92 or more however late, and Manafication then came after
+  Embolden).
+
+`run all rdm` now prints the mana lost, what each Manafication started on, the bursts short of a second combo, late second
+combos, finishers and potency inside Embolden; `RDM_BURST_DEBUG=1` adds a line a burst and the mana lost by time of pull.
+Old file -> 42 | 50, the user's Dec 24-31 pulls (21 pulls, 5 seeds):
+
+| | old | 42 | 50 |
+|---|---|---|---|
+| mana lost per 10 minutes | 28.5 | 7.2 | 13.4 |
+| potency a minute | 16,674 | 16,946 | 16,897 |
+| Phase 1 / Phase 2 / after, a replay | 46,736 / 38,146 / 68,970 | 46,866 / 38,877 / 71,540 | 46,866 / 38,764 / 70,992 |
+| the 4-minute burst (236-266 s) | 12,338 | 12,531 | 12,522 |
+| potency inside Embolden, a burst | 10,390 | 10,468 | 10,493 |
+| finishers inside Embolden, a burst (all six) | 5.19 (141 of 305) | 5.25 (130) | 5.27 (127) |
+| bursts short of the second combo at Manafication | 10 | 10 | 10 |
+| Manafication after Embolden | 20 | 0 | 0 |
+
+Every Red Mage pull since Oct 18 (247 pulls, 3 seeds): lost 13.5 -> 4.6 per 10 minutes, potency +0.7% (Phase 2 +1.3%),
+Manafication after Embolden 105 -> 0, late second combos 48 -> 40.
+
+What is left (about 2 at 4:00 and 7 at 8:00 a pull in the replay) is the case where the gauge is under 73 at the last
+GCD that can still start a combo 15 s before Embolden: a combo there would leave the burst short. Tried and dropped: a
+lower floor (38-40) and a faster regain (1.0-1.2 a second) spend that case but left 17-19 bursts short against 10 and
+made 6-7 second combos late against 1; starting as late as 13 s lost less (6.0) for fewer bursts with all six finishers
+inside Embolden (99 against 118). A combo's worth of Enchanted Reprise is worse than letting the mana cap.

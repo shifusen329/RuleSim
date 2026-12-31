@@ -196,10 +196,46 @@ internal static class RdmCommands
         if (doi.Count > 0 && doi[0] < end)
             p3 = sim.Damage.Where(d => d.T >= doi[0]).Sum(d => d.Potency * d.Mult);
         RetainReport.Add("RDM", w, end, sim.Damage.Select(d => (d.T, d.Name, d.Potency * d.Mult)));
+        // 2026-12-31 (user: "address the RDM mana overcapping"): mana lost to the cap, what each Manafication started on, and
+        // how many of the two combos' six finishers landed inside each Embolden (every burst that had its 20 s before the end).
+        lock (BurstStats)
+        {
+            var bs = BurstStats.TryGetValue(set, out var x0) ? x0 : BurstStats[set] = new Burst();
+            bs.Lost += sim.ManaLost; bs.Ms += end;
+            // Where it is lost: by 30 s of the pull (RDM_BURST_DEBUG=1 prints the table), with the pull time that reached each slot.
+            foreach (var (lt, lost) in sim.ManaLostAt) bs.LostBy[lt / 30000] = bs.LostBy.GetValueOrDefault(lt / 30000) + lost;
+            for (var k = 0; k * 30000 < end; k++) bs.MsBy[k] = bs.MsBy.GetValueOrDefault(k) + Math.Min(30000, end - k * 30000);
+            foreach (var m in sim.ManaficationAt.Where(m => m.T > 20000)) { bs.EntryLow += Math.Min(m.W, m.B); bs.EntryHigh += Math.Max(m.W, m.B); bs.Entries++; if (Math.Min(m.W, m.B) < 42) bs.EntryShort++; if (Math.Min(m.W, m.B) < 50) bs.EntryUnder50++; if (Math.Min(m.W, m.B) < 31 || Math.Max(m.W, m.B) < 42) bs.EntryFail++; }
+            foreach (var e in sim.Log.Where(e => e.What == "Embolden" && e.T > 30000 && e.T + 20000 <= end))
+            {
+                var fin = sim.Log.Count(f => f.T >= e.T && f.T <= e.T + 20000 && f.What is "Verholy" or "Verflare" or "Scorch" or "Resolution");
+                bs.Bursts++; bs.Finishers += fin; if (fin >= 6) bs.Full++;
+                bs.InPot += sim.Damage.Where(d => d.T >= e.T && d.T <= e.T + 20000).Sum(d => d.Potency * d.Mult);
+                // The burst's Manafication (the nearest one), whether it came after Embolden, and whether the second combo's
+                // first finisher came more than 8.5 s after the first combo's last (back to back it is 7.7 s).
+                var near = sim.ManaficationAt.Where(m => Math.Abs(m.T - e.T) < 25000).OrderBy(m => Math.Abs(m.T - e.T)).Select(m => (int?)m.T).FirstOrDefault();
+                if (near is { } mt)
+                {
+                    if (mt > e.T) bs.ManaLate++;
+                    var after = sim.Log.Where(f => f.T >= mt && f.T <= mt + 45000 && f.What is "Verholy" or "Verflare" or "Scorch" or "Resolution").Select(f => f.T).ToList();
+                    if (after.Count >= 4) { bs.Pairs++; if (after[3] - after[2] > 8500) bs.SecondLate++; }
+                }
+                // RDM_BURST_DEBUG=1: one line a burst (seed 1 of each pull is enough to read).
+                if (Environment.GetEnvironmentVariable("RDM_BURST_DEBUG") == "1")
+                {
+                    var man = sim.ManaficationAt.Where(m => Math.Abs(m.T - e.T) < 25000).OrderBy(m => Math.Abs(m.T - e.T)).Select(m => ((int T, int W, int B)?)m).FirstOrDefault();
+                    var fins = sim.Log.Where(f => f.T >= e.T - 15000 && f.T <= e.T + 32000 && f.What is "Verholy" or "Verflare" or "Scorch" or "Resolution").Select(f => (f.T - e.T) / 1000.0).ToList();
+                    Console.WriteLine($"BURST [{set}] seed {seed} {SageSim.F(e.T)} Manafication {(man is { } mm ? $"{(mm.T - e.T) / 1000.0:+0.0;-0.0} s on {mm.W}/{mm.B}" : "none")}; finishers inside {fin}; at {string.Join(" ", fins.Select(x => $"{x:+0.0;-0.0}"))}");
+                }
+            }
+        }
         return new SimRun(sim.Damage.Sum(d => d.Potency * d.Mult), sim.Damage.Where(d => d.T < 30000).Sum(d => d.Potency * d.Mult), sim.Gcds,
             sim.Uses.GetValueOrDefault("Acceleration"), sim.Uses.GetValueOrDefault("Grand Impact"), sim.Cancelled, sim.Expired.Values.Sum(),
             sim.RuleFires.ToDictionary(kv => kv.Key, kv => (double)kv.Value), first, probes, p2, p3);
     }
+
+    private sealed class Burst { public double Lost, Ms, EntryLow, EntryHigh, Finishers, InPot; public int Entries, EntryShort, EntryUnder50, EntryFail, Bursts, Full, ManaLate, Pairs, SecondLate; public readonly Dictionary<int, double> LostBy = new(), MsBy = new(); }
+    private static readonly Dictionary<string, Burst> BurstStats = new();
 
     public sealed record Outcome(string Key, string Name, uint Id, double ActiveMin, double EndS, int Countdown, double RealPot, int RealGcds, int RealAccel, int RealGi,
         int RealCancels, SimRun Base, SimRun? Alt, string Phase);
@@ -285,6 +321,14 @@ internal static class RdmCommands
         }
         foreach (var g in R.GroupBy(o => o.Name).OrderByDescending(g => g.Sum(o => o.RealPot) / g.Sum(o => o.ActiveMin))) Line(g.Key, g.ToList());
         Line("ALL", R);
+        lock (BurstStats)
+            foreach (var (k, b) in BurstStats.OrderBy(kv => kv.Key.Length))
+                Console.WriteLine($"mana [{(k == "" ? "the file as it is" : k)}]: lost to the cap {b.Lost / Math.Max(1, b.Ms) * 600000:0.0} per 10 min; Manafication after the opener starts on {b.EntryLow / Math.Max(1, b.Entries):0}/{b.EntryHigh / Math.Max(1, b.Entries):0} (lower/higher, {b.Entries} presses; lower under 50: {b.EntryUnder50}, under 42: {b.EntryShort}, short of a second combo (lower under 31 or higher under 42): {b.EntryFail}); Manafication after Embolden {b.ManaLate}; second combo late {b.SecondLate} of {b.Pairs}; finishers inside Embolden after the opener {b.Finishers / Math.Max(1, b.Bursts):0.00} per burst, all six in {b.Full} of {b.Bursts}; potency inside Embolden {b.InPot / Math.Max(1, b.Bursts):0} per burst");
+        if (Environment.GetEnvironmentVariable("RDM_BURST_DEBUG") == "1")
+            lock (BurstStats)
+                foreach (var (k, b) in BurstStats.OrderBy(kv => kv.Key.Length))
+                    Console.WriteLine($"mana lost by time of pull [{(k == "" ? "the file as it is" : k)}], per replay that reached it: " +
+                                      string.Join(", ", b.LostBy.OrderBy(kv => kv.Key).Where(kv => kv.Value > 0).Select(kv => $"{SageSim.F(kv.Key * 30000)} {kv.Value / Math.Max(1, b.MsBy[kv.Key] / 30000):0.0}")));
         if (R.Any(o => o.Alt is not null))
         {
             Console.WriteLine($"\nA/B: --ab={Opt("ab", "")} against the base (same pulls and seeds)");

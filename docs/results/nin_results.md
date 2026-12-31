@@ -333,3 +333,38 @@ Potency with every buff counted (`bursts`), a kill or pull:
 Opener 5 puts the most potency under both Kunai's Bane and the party's buffs (82,728 a kill against 80,428; 28,153 a pull
 against 27,682) and slightly less inside the party's windows, so 4 and 5 are level. The default stays 4.
 
+
+## 2026-12-31: against the Ninja of the user's own parties, and the 3-minute Kunai's Bane
+
+`run <log> nin --me=100F8B72` (Mio Vanderkam, M2, 27 Dancing Mad pulls of Dec 25 and Dec 28, 153 min): the rule files score
++1.1% over that player's own play (+3.1% with `--tcj-break=0`: the rules' Ten Chi Jin is broken 1.4 times a pull by the
+logged player's movement), whose GCD slack is 1.9% of active time (`scripts/nin_audit.py`). Same opener (buff rush) and same
+4-minute burst. What differs: they never press the Kunai's Bane that comes back at 3:05 (0 of 22 pulls that reach Phase 2),
+use Forked Raiju as a gap closer (1.7 a pull; `optForkedRaiju=2` on their movement: +0.3%), spend Bunshin at 3:05, overcap
+Ninki by 43 a pull (rules 17), and never press Shade Shift (0 of 79 plan windows).
+
+Kunai's Bane after Dokumori in the even windows from 4:00 on (22 pulls, from `timeline`):
+
+| | median | over 6 s |
+|---|---|---|
+| that player | 0.7 s | 0 of 47 |
+| rules, 3-minute Kunai's Bane pressed | 2.4 s | 8 of 46 |
+| rules, `optP1KunaiSkip` | 1.4 s | 1 of 47 |
+
+`optP1KunaiSkip` (default 1), potency per pull by phase, new against old:
+
+| pulls | Phase 1 | Phase 2 | Phase 3 | later |
+|---|---|---|---|---|
+| that player's 27 | 65,969 / 66,841 (-1.3%) | 34,248 / 33,880 (+1.1%) | 25,396 / 25,548 (-0.6%) | |
+| the user's 16 (Dec 10-14) | 64,157 / 64,838 (-1.1%) | 18,938 / 18,659 (+1.5%) | | |
+| the user's 32 (Dec 15) | 66,468 / 67,114 (-1.0%) | 36,515 / 36,365 (+0.4%) | 32,123 / 32,075 (+0.1%) | |
+| five top kills (fetched Dec 31) | 72,573 / 73,851 (-1.7%) | 67,174 / 66,724 (+0.7%) | 116,905 / 116,732 (+0.1%) | P4 -0.2%, P5 +0.2% |
+
+Phase 3's -0.6% on the first row is Goka Mekkyaku and Hellfrog Medium (whether two enemies are in reach at that moment on
+that player's movement), not the window. Rank 1's kill (`bursts`): Kunai's Bane 3.7 s into the 4:01 party window (was 6.9),
+potency under both Kunai's Bane and the party's buffs 59,430 (was 50,430), no cooldown leaves a window. `plan --sim` on the
+five kills, both melee slots: the same windows pressed and missed as before. Stress run: no Rabbit Medium.
+
+A hold written as `kunaiHold` over a fixed time (150-236 s) cost 7% of Phase 2: Kunai's Bane then went out before
+Dokumori, and Kassatsu waited on it. The option instead shows the rest of the file a Kunai's Bane that comes back with
+Dokumori (`kunaiIn`).

@@ -1400,6 +1400,36 @@ E2E("RPR examples embedded", new[] { "RPR_ST", "RPR_AoE", "DMU_Mit_RPR" }.All(n 
         && new[] { "Kunai's Bane", "Dokumori", "Kassatsu", "Ten Chi Jin", "Meisui", "Tenri Jindo", "Dream Within a Dream" }.All(n => !Prop<string>(R(st, n), "WhenSource").Contains("p1Carry"))
         && st.All(r => !Prop<string>(r, "Name").Contains("kept for Phase 2") && !Prop<string>(r, "Name").StartsWith("Hyosho Ranryu for the return"))
         && stDefs["dying"].EndsWith("&& !p1Last"), stDefs["p1Carry"]);
+    // 2026-12-31 (user: "Compare the NIN ruleset to what Mio Vanderkam does", then "Prepare to update the ruleset"). The
+    // Ninja of the user's own parties never presses the Kunai's Bane that comes back at 3:05 (0 of 22 pulls) and has the
+    // 4-minute one 0.6-1.5 s after Dokumori every time; the rules pressed it at 3:04-3:09 and their 4-minute one came 6-9 s
+    // after Dokumori in 3 of 21 pulls on that player's movement. optP1KunaiSkip: once Kefka is on course for under 15% it is
+    // not pressed and the rest sees it coming back with Dokumori (kunaiIn). Replay, Phase 2 potency: that Ninja's 22 pulls
+    // +1.1%, the user's own 48 pulls +0.4% / +1.5%, five top kills +0.7%; Phase 1 -1.0 to -1.7% (past the 15% it asks for);
+    // Kunai's Bane after Dokumori in the even windows from 4:00 on: median 2.4 -> 1.4 s, over 6 s in 8 of 46 -> 1 of 47; the
+    // plan's Feint and Shade Shift windows (both slots, `plan --sim`) unchanged; no Rabbit Medium in the stress run.
+    {
+        string W(string n) => Prop<string>(R(st, n), "WhenSource");
+        E2E("NIN_ST: the 3-minute Kunai's Bane is kept for the 4-minute burst once Kefka is on course (optP1KunaiSkip)",
+            stDefs["optP1KunaiSkip"] == "1" && stDefs["p1LeaveAt"] == "198"
+            && stDefs["p1OnCourse"] == "hasTarget && targetHp > 0 && targetHp < p1Need + p1Rate * if(castsSeen(MysteryMagic) >= 3, p1LeaveIn, max(0, p1LeaveAt - combatTime))"
+            && stDefs["kunaiSkip"] == "optP1KunaiSkip && p1KunaiTime && !debuff(KunaisBane) && cd(KunaisBane) < 20 && cd(Dokumori) > dokuLead && cd(Dokumori) < 70 && !dokuHold"
+            && stDefs["p1KunaiTime"].StartsWith("dmu && (castsSeen(MysteryMagic) == 2 && combatTime > 160 && p1OnCourse || ") && stDefs["p1KunaiTime"].EndsWith("castsSeen(UltimateEmbrace) <= 1 && combatTime < 260)")
+            && stDefs["kunaiIn"] == "if(kunaiHold, 999, if(kunaiSkip, max(kunaiCd, dokuCd + dokuLead), kunaiCd))"
+            && W("Kunai's Bane").Contains("!kunaiHold && !kunaiSkip && ") && stDefs["kunaiThisWeave"].Contains("!kunaiHold && !kunaiSkip && ")
+            && W("Kassatsu").Contains("|| kunaiSkip && kunaiIn > 62 - kassLead || dying") && stDefs["kassStart"].Contains("(spendAll || kunaiSkip && kunaiIn > 20 || ")
+            && !W("Dokumori").Contains("kunaiSkip") && !W("Ten Chi Jin").Contains("kunaiSkip")
+            && File.ReadAllText(Path.Combine(examples, "NIN_ST.json")).Contains("\"optP1KunaiSkip\": { \"label\": \"Dancing Mad: no Kunai's Bane at the end of Phase 1 (kept for the 4-minute burst)\""),
+            stDefs.GetValueOrDefault("kunaiSkip") ?? "");
+        // What the rest sees: the skip ends the moment Dokumori is due (its 2.2 s lead) or on the target, and never applies
+        // with Kunai's Bane on cooldown, with Dokumori far away, or with the option off.
+        double Skip(double kb, double doku, int opt = 1, int time = 1, int up = 0) => Eval("kunaiSkip", new() { ["kunaiSkip"] = stDefs["kunaiSkip"].Replace("!debuff(KunaisBane)", "!kbUp").Replace("cd(KunaisBane)", "kb").Replace("cd(Dokumori)", "doku"),
+            ["optP1KunaiSkip"] = $"{opt}", ["p1KunaiTime"] = $"{time}", ["kbUp"] = $"{up}", ["kb"] = $"{kb}", ["doku"] = $"{doku}", ["dokuLead"] = "2.2", ["dokuHold"] = "0" });
+        E2E("NIN_ST: the skip holds only a ready Kunai's Bane, only until Dokumori is due",
+            Skip(0, 57) == 1 && Skip(15, 60) == 1 && Skip(0, 2.0) == 0 && Skip(0, 0) == 0 && Skip(0, 80) == 0 && Skip(40, 57) == 0
+            && Skip(0, 57, opt: 0) == 0 && Skip(0, 57, time: 0) == 0 && Skip(0, 57, up: 1) == 0,
+            $"{Skip(0, 57)} {Skip(0, 2.0)} {Skip(40, 57)}");
+    }
     // Ten Chi Jin stays on the Dokumori (2-minute) window: after a missed one it waits for the next instead of going a minute
     // later and staying a minute off the party's buffs (RuleSim `bursts`: Ten Chi Jin in a party window 41 of 47 -> 45 of 47).
     E2E("NIN_ST: Ten Chi Jin only in the Dokumori window (tcjEven)",

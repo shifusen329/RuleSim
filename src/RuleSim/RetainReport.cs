@@ -18,6 +18,11 @@ internal static class RetainReport
     private sealed class Acc
     {
         public int Runs; public double P1S, FloorS, P1Pot, FloorPot, AfterP1, AfterFloor, Whole, WholeS;
+        // By phase (2026-12-31, "would the Dancer benefit from holding Flourish at the end of P1?"): Phase 1 is everything
+        // before 205 s, Phase 2 from there to 384 s (Kefka leaves 44.8 s after the third Light of Judgment), the rest after;
+        // "Useful" leaves out what landed inside the hold (Kefka under 15% in Phase 1, at 0.1% in Phase 2). The 4-minute
+        // burst is 236 to 266 s. Replays that reach the phase only.
+        public double Ph1, Ph1Useful, Ph2, Ph2Useful, Ph2Burst, Ph3; public int N2, N3;
         public readonly Dictionary<string, double> In = new();
     }
 
@@ -49,10 +54,15 @@ internal static class RetainReport
             if (!hooked) { hooked = true; AppDomain.CurrentDomain.ProcessExit += (_, _) => Print(); }
             var acc = Jobs.TryGetValue(job, out var x) ? x : Jobs[job] = new Acc();
             acc.Runs++; acc.P1S += p1.Count * 0.25; acc.FloorS += floor.Count * 0.25; acc.WholeS += end / 1000.0;
+            if (end > 215_000) acc.N2++;
+            if (end > 400_000) acc.N3++;
             foreach (var d in dmg)
             {
                 acc.Whole += d.Pot;
                 var inP1 = Held(p1, d.T); var inFloor = Held(floor, d.T);
+                if (d.T < 205_000) { acc.Ph1 += d.Pot; if (!inP1) acc.Ph1Useful += d.Pot; }
+                else if (d.T < 384_000) { acc.Ph2 += d.Pot; if (!inFloor) acc.Ph2Useful += d.Pot; if (d.T >= 236_000 && d.T < 266_000) acc.Ph2Burst += d.Pot; }
+                else acc.Ph3 += d.Pot;
                 if (inP1) acc.P1Pot += d.Pot;
                 if (inFloor) acc.FloorPot += d.Pot;
                 if (inP1 || inFloor) acc.In[d.Name] = acc.In.GetValueOrDefault(d.Name) + 1;
@@ -73,6 +83,7 @@ internal static class RetainReport
                 double n = Math.Max(1, a.Runs);
                 Console.WriteLine($"RETAIN {job}: {a.Runs} replays; per replay: Phase 1 under 15% {a.P1S / n:0.0} s, potency in it {a.P1Pot / n:0}, in the next 30 s with a target {a.AfterP1 / n:0}; " +
                                   $"at 0.1% after Phase 1 {a.FloorS / n:0.0} s, potency in it {a.FloorPot / n:0}, in the next 30 s with a target {a.AfterFloor / n:0}; whole pull {a.Whole / n:0}");
+                Console.WriteLine($"RETAIN {job} by phase, per replay that reaches it: Phase 1 {a.Ph1 / n:0} (outside the hold {a.Ph1Useful / n:0}); Phase 2 ({a.N2 / (double)Math.Max(1, a.Runs) * 100:0}% of replays) {a.Ph2 / Math.Max(1, a.N2):0} (outside the hold {a.Ph2Useful / Math.Max(1, a.N2):0}; the 4-minute burst, 236-266 s, {a.Ph2Burst / Math.Max(1, a.N2):0}); after Phase 2 {a.Ph3 / Math.Max(1, a.N3):0}");
                 Console.WriteLine($"RETAIN {job} pressed inside the hold, per replay: " + string.Join(", ", a.In.OrderByDescending(kv => kv.Value).Take(14).Select(kv => $"{kv.Key} {kv.Value / n:0.00}")));
             }
     }

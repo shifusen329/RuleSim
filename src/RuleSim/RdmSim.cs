@@ -120,6 +120,7 @@ internal sealed class RdmSim : IRuleRuntime
         foreach (var d in Defs.Values.Where(d => d.CooldownMs > 0)) cds[d.Id] = new SamCd(d.CooldownMs, d.Charges);
         // The logged player stood still through each cast they completed (bar the last 0.5 s slide): the position samples come about
         // once a second, and the World places a step at the end of its interval, which can put it inside those casts.
+        ParseHands();
         stillWindows = w.R.Casts.Where(c => c.Source.Id == w.Me.Id && c.Outcome == CastOutcome.Completed && c.DurationMs > 0)
             .Select(c => (S: c.StartMs, E: c.StartMs + c.DurationMs - 500)).Where(x => x.E > x.S).OrderBy(x => x.S).ToList();
     }
@@ -334,10 +335,38 @@ internal sealed class RdmSim : IRuleRuntime
         return Math.Max(T + 1, next);
     }
 
+    /// <summary>
+    ///     RDM_HAND="idle=120.2-126.2,Embolden=126.2" (2027-01-01, to replay the 15:02 pull's 2-minute burst): the player's own
+    ///     hands. idle=a-b: the rule button is not pressed between a and b seconds; Name=t: that ability is pressed by hand at
+    ///     t seconds (or as soon after as it is ready and the animation lock allows), whatever the rules say.
+    /// </summary>
+    private readonly List<(int From, int To)> handIdle = new();
+    private readonly List<(int At, uint Id)> handPress = new();
+    private void ParseHands()
+    {
+        foreach (var part in (Environment.GetEnvironmentVariable("RDM_HAND") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var kv = part.Split('=');
+            if (kv[0] == "idle") { var ab = kv[1].Split('-'); handIdle.Add(((int)(double.Parse(ab[0]) * 1000), (int)(double.Parse(ab[1]) * 1000))); }
+            else handPress.Add(((int)(double.Parse(kv[1]) * 1000), Defs.Values.First(d => d.Name == kv[0]).Id));
+        }
+    }
+
     public void Press(IReadOnlyList<CompiledRuleSet> files)
     {
         if (W.Dead(W.Me, T) || Casting) return;
         if (Incapacitated() is not null) return;
+        for (var i = 0; i < handPress.Count; i++)
+        {
+            var (at, id) = handPress[i];
+            if (T < at || T < LockUntil || !ActionReady(id)) continue;
+            handPress.RemoveAt(i);
+            var hd = Defs[id];
+            if (Trace && T >= TraceFrom && T <= TraceTo) Console.WriteLine($"   trace {SageSim.F(T)} -> {hd.Name} (BY HAND) gcdRem={Math.Max(0, GcdReadyAt - T)} lock=0 tgt={Target?.Name ?? "none"} W{White} B{Black}");
+            Use(hd); Resolve(hd, Target, "by hand", hardCast: false, accel: false); LockUntil = T + 600;
+            return;
+        }
+        if (handIdle.Any(w => T >= w.From && T < w.To)) return;
         pendingTarget = null;
         uint a = 0;
         var rule = "-";
@@ -563,7 +592,14 @@ internal sealed class RdmSim : IRuleRuntime
         Val("casting", () => B(Casting));
         Val("moving", () => B(Moving()));
         Val("stoodStill", () => Moving() ? 0 : 1);
-        Val("movingTime", () => 0);
+        // Seconds of logged movement up to now (2027-01-01, for the Red Mage file's heldMoving); 0 while still. Capped at 5 s.
+        Val("movingTime", () =>
+        {
+            if (!MovingAt(T)) return 0;
+            var ms = 100;
+            while (ms < 5000 && MovingAt(T - ms)) ms += 100;
+            return ms / 1000.0;
+        });
         Val("sinceGcd", () => LastGcdAt == int.MinValue ? 99 : (T - LastGcdAt) / 1000.0);
         Val("inMelee", () => Target is { } t ? B(Dist(t) <= 3) : 0);
         Val("distance", () => Target is { } t ? Dist(t) : 0);

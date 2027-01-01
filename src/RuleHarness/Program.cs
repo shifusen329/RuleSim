@@ -796,6 +796,42 @@ E2E("RDM examples embedded", new[] { "RDM_ST", "RDM_AoE" }.All(n => wrath.GetMan
             sd["startCombo"].EndsWith("(buff(MagickedSwordplay) || lower >= 50 && !p2Keep && (inBuff || holdBurst || embHpHold || !learned(Embolden) || burstSafe))")
             && sd["burstSafe"] == "cdE >= comboBy && lower >= burstLine");
     }
+    // The burst without a weave window (2027-01-01, user: "figure out why manafication didn't go off at the 4 minute mark,
+    // forcing a manual trigger"): Manafication and Embolden were weave-only, so with the GCD ready and nothing instant next
+    // (a cast held for movement, or Embolden already up by hand) the button could not give them. At 2:06 of the 15:02 pull
+    // Embolden went by hand, the file started a paid combo under it, and Manafication came 10 s late, after Scorch.
+    {
+        var sd = Defines("RDM_ST.json");
+        const string manaName = "Manafication (no weave window: Embolden is up without it, or the burst is due on the move)";
+        const string embName = "Embolden (no weave window: on the move, Manafication not leading)";
+        string S(string x) => x.Replace("buff(PrefulgenceReady)", "pref").Replace("buff(MagickedSwordplay)", "sword").Replace("cd(Manafication)", "cdM");
+        var mana = S(Prop<string>(st[Index(st, manaName)], "WhenSource")); var emb = S(Prop<string>(st[Index(st, embName)], "WhenSource"));
+        Dictionary<string, string> State(params (string K, string V)[] over)
+        {
+            var d = new Dictionary<string, string>
+            {
+                ["noWeave"] = "1", ["heldMoving"] = "0", ["hasTarget"] = "1", ["busy"] = "0", ["pref"] = "0", ["sword"] = "0", ["holdBurst"] = "0", ["manaHpHold"] = "0",
+                ["embHpHold"] = "0", ["openerPre"] = "0", ["dashRoom"] = "0", ["inBuff"] = "0", ["optRushManafication"] = "0", ["cdE"] = "30", ["cdM"] = "0", ["distance"] = "2",
+            };
+            foreach (var (k, v) in over) d[k] = v;
+            return d;
+        }
+        bool M(params (string K, string V)[] over) => Eval(mana, State(over)) == 1;
+        bool E(params (string K, string V)[] over) => Eval(emb, State(over)) == 1;
+        E2E("RDM_ST: the no-weave Manafication and Embolden sit right behind the woven ones, ahead of every GCD rule, and are not weave-only",
+            Index(st, manaName) == Index(st, "Embolden") + 1 && Index(st, embName) == Index(st, "Embolden") + 2 && Index(st, embName) < Index(st, "Enchanted Riposte (start the combo)")
+            && !Prop<bool>(st[Index(st, manaName)], "Weave") && !Prop<bool>(st[Index(st, embName)], "Weave") && Prop<bool>(st[Index(st, "Manafication (between combos)")], "Weave")
+            && sd["noWeave"] == "inCombat && !casting && remainingGcd < 0.5 && !instantNext" && sd["heldMoving"] == "noWeave && moving && movingTime >= 0.5");
+        E2E("RDM_ST: Embolden up without Manafication and nothing to weave behind: Manafication before a paid combo; never mid-combo, with an instant next, or held",
+            M(("inBuff", "1")) && !M() && !M(("inBuff", "1"), ("noWeave", "0")) && !M(("inBuff", "1"), ("busy", "1")) && !M(("inBuff", "1"), ("pref", "1"))
+            && !M(("inBuff", "1"), ("holdBurst", "1")) && !M(("inBuff", "1"), ("manaHpHold", "1")) && !M(("inBuff", "1"), ("openerPre", "1")) && !M(("inBuff", "1"), ("hasTarget", "0")));
+        E2E("RDM_ST: the burst due on the move: Manafication without a weave in Embolden's last 5 s, within 20 y; Embolden only when Manafication is not leading",
+            M(("heldMoving", "1"), ("cdE", "5")) && !M(("heldMoving", "1"), ("cdE", "6")) && !M(("heldMoving", "1"), ("cdE", "0"), ("embHpHold", "1")) && !M(("heldMoving", "1"), ("cdE", "3"), ("distance", "21"))
+            && M(("heldMoving", "1"), ("cdE", "60"), ("optRushManafication", "1"))
+            && E(("heldMoving", "1"), ("cdM", "30")) && E(("heldMoving", "1"), ("cdM", "0"), ("manaHpHold", "1")) && !E(("heldMoving", "1"), ("cdM", "3")) && !E(("cdM", "30"))
+            && !E(("heldMoving", "1"), ("cdM", "30"), ("sword", "1")) && !E(("heldMoving", "1"), ("cdM", "30"), ("inBuff", "1")) && !E(("heldMoving", "1"), ("cdM", "30"), ("busy", "1"))
+            && !E(("heldMoving", "1"), ("cdM", "30"), ("embHpHold", "1")) && !E(("heldMoving", "1"), ("cdM", "30"), ("holdBurst", "1")));
+    }
     // The standard opener (2026-11-05, user: "add the standard opener as an option"; The Balance's, as Wrath's Standard):
     // off by default; step by step, Swiftcast after the Dualcast Verthunder, Fleche and Acceleration after the Swiftcast one,
     // Embolden, Manafication, Contre Sixte and Engagement only after the Acceleration one, and never the last Acceleration

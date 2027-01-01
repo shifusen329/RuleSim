@@ -296,3 +296,48 @@ Corrections:
 
 New in `run all rdm`: `--since` / `--until` (pulls by local start time), and with `RDM_BURST_DEBUG=1` a `PULLMANA` line a
 replay (mana lost by 30 s, GCDs, potency by minute).
+
+## Manafication late at the 4-minute mark: the burst without a weave window (2027-01-01)
+
+User: "figure out why manafication didn't go off at the 4 minute mark, forcing a manual trigger on the 2nd to last pull",
+then "do it" for the fix. `scripts/rdm_press_timeline.py` on the 15:02 pull:
+
+- 2:00.1 a Swiftcast Verthunder III on the move, Manafication ready, Embolden 2.7 s away; then four Vercure casts on a party
+  member cancelled by movement (2:02.7-2:04.5) and nothing woven.
+- 2:06.2 Embolden with no GCD rolling (the file only weaves it: a hand press), 2:06.9 a paid combo (Embolden up, 50|50 is
+  enough), Manafication at 2:16.4 after Scorch (Resolution lost; the file forbids that press).
+- Manafication (110 s) was back at 4:06.4 and went at 4:07.4, Embolden at 4:08.0: the 4-minute burst 5 s late with 3 of 6
+  finishers inside Embolden, and every later burst 5 s late (6:08.6, 8:10.1, 10:14.7).
+
+Dec 28 19:26 went the same way (a hand Riposte just before Embolden on the move). Manafication after Embolden: 2 of the
+110 bursts since Dec 27. The gap, in the old file and the Dec 31 one alike: Manafication and Embolden were weave-only
+(nothing to weave behind = no burst from the button), and nothing put Manafication ahead of a paid combo once Embolden was
+up.
+
+`RDM_ST.json` now has `noWeave` (the GCD ready or in its queue window, not casting, the next spell not instant) and two
+rules without a weave right behind the woven ones: Manafication whenever Embolden is up and it is ready, or in Embolden's
+last 5 s after 0.5 s of movement within 20 y (its free combo is instant and reaches that far; Embolden is then woven after
+Riposte or Redoublement); Embolden on the move only, when Manafication is more than 5 s from ready or held and no free
+combo is about to start.
+
+The incident through the replay (`RDM_HAND="idle=115.95-126.2,Embolden=126.2"`: the rule button left alone between those
+seconds, Embolden pressed by hand at 2:06.2; new in RdmSim):
+
+| | before | with the rules |
+|---|---|---|
+| after the hand Embolden at 2:06.2 | paid Riposte 2:06.2, Manafication 2:17.0 | Manafication 2:06.2, free Riposte 2:06.8, paid combo 2:17.6 |
+| the 4-minute burst | Embolden 4:06.2, Manafication 4:07.6 | Manafication 4:03.3, Riposte 4:03.9, Embolden 4:06.2 |
+
+The replay cannot press by hand in `run`, so only the on-the-move half shows there (RdmSim's `movingTime` is now the logged
+movement, it was 0). Rules before -> after:
+
+| | potency a minute | all six finishers inside Embolden | the rule fires |
+|---|---|---|---|
+| every pull Oct 18 - Dec 31 (247, 3 seeds) | 16,795 -> 16,805 | 682 -> 761 of 1,620 | in about one pull in seven |
+| Jan 1 (13 pulls, 5 seeds) | 16,489 -> 16,523 | 73 -> 88 of 190 | 3 |
+| Dec 24-31 (21 pulls, 5 seeds) | 16,946 -> 16,903 | 130 -> 138 of 305 | 2 |
+
+The Dec 24-31 loss is one pull (Dec 28 20:23): the 6:00 burst starts 3 s sooner on the move, the gauge is at 50|50 a
+little sooner after it, and in 4 of 5 replays a paid combo then starts at 7:12, just before the Bowels of Agony run, and
+waits 20 s on Redoublement (185 GCDs against 200). That is the stall of the section above, not these rules; it is the
+largest single cost left in the file.

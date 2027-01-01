@@ -11,6 +11,7 @@ using WrathCombo.CustomRules;
 ///     RDM rule files (RDM_ST.json with its layers, the Jolt button) and scored against what that Red Mage really did:
 ///
 ///   run       all|&lt;log&gt; rdm [--me=HEX] [--rules=DIR] [--set=a=b,...] [--ab=a=b,...] [--seeds=5] [--from=YYYYMMDD] [--file=substr]
+///             [--since="yyyy-MM-dd HH:mm"] [--until="..."]   (pulls by their local start time)
 ///             [--min-active=60] [--detail] [--fires] [--until=P2 (stop at the next phase's start)]
 ///   timeline  &lt;log&gt; &lt;pull&gt; rdm --me=HEX [--seed=1] [--from=s --to=s] [--trace] [--set=a=b,...]
 ///
@@ -202,6 +203,10 @@ internal static class RdmCommands
         {
             var bs = BurstStats.TryGetValue(set, out var x0) ? x0 : BurstStats[set] = new Burst();
             bs.Lost += sim.ManaLost; bs.Ms += end;
+            if (Environment.GetEnvironmentVariable("RDM_BURST_DEBUG") == "1")
+                Console.WriteLine($"PULLMANA [{set}] {new DateTime(s.StartTicks).ToLocalTime():MM-dd HH:mm:ss} seed {seed} {SageSim.F(end)} lost {sim.ManaLost}: " +
+                                  string.Join(", ", sim.ManaLostAt.GroupBy(x => x.T / 30000).Select(g => $"{SageSim.F(g.Key * 30000)} {g.Sum(x => x.Lost)}")) +
+                                  $" | gcds {sim.Gcds} potency by minute: " + string.Join(" ", sim.Damage.GroupBy(d => d.T / 60000).OrderBy(g => g.Key).Select(g => $"{g.Sum(d => d.Potency * d.Mult):0}")));
             // Where it is lost: by 30 s of the pull (RDM_BURST_DEBUG=1 prints the table), with the pull time that reached each slot.
             foreach (var (lt, lost) in sim.ManaLostAt) bs.LostBy[lt / 30000] = bs.LostBy.GetValueOrDefault(lt / 30000) + lost;
             for (var k = 0; k * 30000 < end; k++) bs.MsBy[k] = bs.MsBy.GetValueOrDefault(k) + Math.Min(30000, end - k * 30000);
@@ -283,7 +288,13 @@ internal static class RdmCommands
             try { idx = Index(path, registry); } catch (Exception e) { Console.Error.WriteLine($"{path}: {e.Message}"); continue; }
             foreach (var s in idx.Pulls.Where(p => p.ZoneId == 1363 && p.HasDirector && p.EndTicks - p.StartTicks > 15 * TimeSpan.TicksPerSecond
                                                     && p.Party.Any(x => x.Job == RdmJob && (me is null || x.Id == me))))
+            {
+                // --since / --until "yyyy-MM-dd HH:mm" (local): only pulls that started in that span.
+                var started = new DateTime(s.StartTicks).ToLocalTime();
+                if (Opt("since", "") is { Length: > 0 } since && started < DateTime.Parse(since)) continue;
+                if (Opt("until", "") is { Length: > 0 } until && started > DateTime.Parse(until)) continue;
                 jobs.Add((s, $"{Path.GetFileNameWithoutExtension(path)[^8..]}_{s.Ordinal:D3}"));
+            }
         }
         Console.Error.WriteLine($"{jobs.Count} pulls; rules {rulesDir}; set {Opt("set", "-")}; ab {Opt("ab", "-")}; seeds {seeds}");
         var results = new ConcurrentBag<Outcome>();

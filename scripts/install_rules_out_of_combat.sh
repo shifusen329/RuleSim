@@ -15,7 +15,11 @@ state() {   # prints "in" or "out"
   local log line
   log=$(ls -t "$LOGDIR"/Network_*.log 2>/dev/null | head -1)
   [ -n "$log" ] || { echo out; return; }
+  # The flag is written only when it changes, and a pull writes about 1.2 MB of log a minute: the last line can be far
+  # back (2027-01-01: 3.9 MB into a pull the last 3 MB held none, which read as "out" and installed 2:29 into the pull).
   line=$(tail -c 3000000 "$log" | LC_ALL=C grep -a '^260|' | tail -1)
+  [ -z "$line" ] && line=$(tail -c 60000000 "$log" | LC_ALL=C grep -a '^260|' | tail -1)
+  [ -z "$line" ] && line=$(LC_ALL=C grep -a '^260|' "$log" | tail -1)
   [ -z "$line" ] && { echo out; return; }
   IFS='|' read -r _ _ act game _ <<< "$line"
   [ "$act" = 0 ] && [ "$game" = 0 ] && echo out || echo in

@@ -10,32 +10,11 @@ mana was lost in Dancing Mad: back at 3:29 on about 55|55 with Embolden 34 s awa
 56 s away, no combo, Manafication on about 90|90, and its free combo's finishers over the cap.
 """
 import datetime as dt, sys, collections
+from rdm_mana_overcap import read_pulls
 ME = '10041112'
 GAIN={'Jolt III','Verthunder III','Veraero III','Verfire','Verstone','Grand Impact','Verflare','Verholy','Scorch','Resolution'}
 for f in sys.argv[1:]:
-    ev=[]; 
-    for raw in open(f,'rb'):
-        h=raw[:3]
-        if h not in (b'21|',b'22|',b'31|'): continue
-        r=raw.decode('utf-8','replace').split('|')
-        if r[2]!=ME: continue
-        t=dt.datetime.fromisoformat(r[1][:23])
-        if h==b'31|':
-            v=int(r[3],16)
-            if v&0xFF!=0x23: continue
-            ev.append((t,'g',(v>>16)&0xFF,(v>>24)&0xFF))
-        else: ev.append((t,'a',r[5],r[7]))
-    ev.sort(key=lambda e:(e[0],0 if e[1]=='a' else 1))
-    pulls=[]; cur=[]; last=None; seen=set(); gauge=0
-    for e in ev:
-        if e[1]=='a':
-            if (e[0],e[2]) in seen: continue
-            seen.add((e[0],e[2]))
-            if last is not None and (e[0]-last).total_seconds()>25 and gauge<=10: pulls.append(cur); cur=[]
-            last=e[0]
-        else: gauge=max(e[2],e[3])
-        cur.append(e)
-    if cur: pulls.append(cur)
+    pulls = read_pulls(f, ME)
     for p in pulls:
         acts=[e for e in p if e[1]=='a']
         if len(acts)<10 or not any(e[2] in GAIN for e in acts): continue

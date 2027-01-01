@@ -248,3 +248,51 @@ GCD that can still start a combo 15 s before Embolden: a combo there would leave
 lower floor (38-40) and a faster regain (1.0-1.2 a second) spend that case but left 17-19 bursts short against 10 and
 made 6-7 second combos late against 1; starting as late as 13 s lost less (6.0) for fewer bursts with all six finishers
 inside Embolden (99 against 118). A combo's worth of Enchanted Reprise is worse than letting the mana cap.
+
+## Mana lost to the cap: the first live pulls and corrected replay figures (2027-01-01)
+
+User: "audit the recent RDM pulls and identify how much mana was wasted from cap". `rdm_mana_overcap.py <log> --bursts`
+now splits pulls by the log's combat flag (line 260; the 25 s gap merged pulls re-pulled within 30 s) and prints a line
+for each Embolden: the gauge at its Manafication, the paid combos in the 60 s before, finishers inside, mana lost.
+
+Jan 1, from the user's gauge lines:
+
+| | old file (9 pulls, 58 min, 12:32-14:31) | new file (3 pulls, 29 min, 14:51-15:22) |
+|---|---|---|
+| mana lost | 117 (2.0 a minute) | 26 (0.9 a minute) |
+| a pull past 4:00 | 12, 13, 41, 4, 47 | 7, 11, 8 |
+| at the 4:00 burst | 4, 7, 4, 4, 9 | 6, 5, 1 |
+| at the 8:00 burst | 8, 6, 11, 0 | 1, 6, 7 |
+| at the 10:00 burst | 0, 26, 24 | 0, 0 |
+| at the 12:00 burst | 14 | not reached |
+| Manafication's gauge at 6:00 / 10:00 | 55-65, or 97-100 with no combo before | 52-63, a paid combo 32-57 s before |
+
+One point of mana is worth about 14 potency (a combo's 3,530 potency against 12.7 s of spells at about 163 a second, for
+100 mana): the old file's loss was about 0.2% of the damage, the new file's about 0.08%.
+
+What is left is at 4:00 and 8:00, and no rule can spend it:
+- 4:00: back from the phase change at 3:29 on 44-57 with Embolden 34-39 s away. The gauge is under 50|50 for the first
+  seconds and under 73 until Embolden's last 15 s (68|68 at 18.5 s, 74|73 at 13.5 s), so Manafication starts on 82-87.
+- 8:00: from about 7:17 to the burst the user is 7-18 y from the boss (Bowels of Agony); the gauge goes from 36 to 86-91
+  with no melee range at all. The burst's free combo itself is pressed from range (Manafication's reach).
+
+Corrections:
+- The replay kept mana stacks through spells. The user's logs show a spell drops them (Jolt III and Grand Impact cast on 2
+  stacks, next gauge line 0). With stacks stuck above 0 after a combo left unfinished (the target out of reach after
+  Riposte) the file's `busy` never cleared: no Manafication, no combo, the gauge at the cap for the rest of the pull.
+  Fixed in RdmSim. Figures again, old file -> new file (42) | 50:
+  - Dec 24-31 (21 pulls, 5 seeds): lost per 10 minutes 17.3 -> 7.2 | 13.4; potency a minute 16,748 -> 16,946 (+1.2%) |
+    16,899; Phase 1 +0.3%, Phase 2 +1.9%, after +2.0%; Manafication after Embolden 20 -> 0. (First written as 28.5 -> 7.2
+    and +1.6%.)
+  - Every pull Oct 18 - Dec 31 (247, 3 seeds): 12.3 -> 4.6; 16,676 -> 16,795 (+0.7%).
+  - Jan 1 (12 pulls, 5 seeds): 13.0 -> 5.7; 16,407 -> 16,441 (+0.2%).
+  - The two finished pulls on the new file alone (10 seeds): 23.3 -> 5.0, but 16,623 -> 16,454 (-1.0%), with 1.4-2.5
+    fewer GCDs a replay: a combo started just before the logged player walks out of reach waits on Zwerchhau. `comboBy`
+    20 / 25 (no late combo) gives 16,526 / 16,528 there and loses 10.1 / 12.2; on the other sets it is within 0.2%.
+    The replay walks the path of a player who was not in a combo, so it overstates this; live, 13 of 777 combo steps
+    since Dec 27 came more than 3 s late (one, 8.7 s, at 9:30 of the 15:02 pull) and one combo was left unfinished.
+- `install_rules_out_of_combat.sh` read "out of combat" when the last 3 MB of the log held no combat flag, which is any
+  pull longer than about 2.5 minutes: the Jan 1 install went in 2:29 into a pull. It now reads back to the last flag.
+
+New in `run all rdm`: `--since` / `--until` (pulls by local start time), and with `RDM_BURST_DEBUG=1` a `PULLMANA` line a
+replay (mana lost by 30 s, GCDs, potency by minute).

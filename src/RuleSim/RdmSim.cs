@@ -486,6 +486,10 @@ internal sealed class RdmSim : IRuleRuntime
             case RA.ViceOfThorns: Drop(RS.ThornedFlourish); break;
         }
         if (isGcd && !keepCombo) ComboUntil = int.MinValue;
+        // A spell drops the mana stacks (2027-01-01, the user's logs: Jolt III and Grand Impact cast on 2 stacks, the next
+        // gauge line reads 0; scratch rdm_stacks.py). They used to stay, so a combo left unfinished (the target out of reach
+        // after Riposte) kept `stacks > 0`, and with it the file's `busy`, for the rest of the pull: no Manafication, no combo.
+        if (d.Id is RA.Jolt3 or RA.Verthunder3 or RA.Veraero3 or RA.Verfire or RA.Verstone or RA.GrandImpact) Stacks = 0;
 
         // Damage: the target within reach. A pre-pull spell that lands in the last second before the pull is the pull's first hit.
         // Nothing on a target the log shows at 0 HP (2026-11-28: Phase 2's Kefka stays targetable a few seconds after he

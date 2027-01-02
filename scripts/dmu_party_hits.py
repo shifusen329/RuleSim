@@ -100,9 +100,9 @@ def main():
                     parts.append(f"{nm} {g[4] // 1000}k = -{100.0 * g[4] / g[6]:.0f}% -> {pct:.0f}%{'  <<<' if pct < low else ''} [{', '.join(g[7]) or 'nothing'}]")
                     mits |= set(g[7]); bm |= set(g[8])
                 if parts:
-                    print(f"   {int(e[0] // 60)}:{e[0] % 60:04.1f}  HIT   {e[2]:22} " + ", ".join(parts))
-                    if bm:
-                        print(f"            on the boss: {', '.join(sorted(bm))}")
+                    # The debuffs on the actor that hit (often a helper, not the boss you target), on the same line: printed
+                    # on a line of its own it was read against the wrong hit once the output was filtered (2027-01-02).
+                    print(f"   {int(e[0] // 60)}:{e[0] % 60:04.1f}  HIT   {e[2]:22} (on its caster {e[9]}: {', '.join(sorted(bm)) or 'nothing'})  " + ", ".join(parts))
             i += 1
 
 
